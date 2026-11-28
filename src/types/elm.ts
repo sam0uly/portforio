@@ -81,7 +81,6 @@ export interface ElmPorts {
   readonly scrollToHeading?: OutPort<HeadingId>;
   readonly activeHeadingChanged?: InPort<HeadingId>;
   readonly footerVisibilityChanged?: InPort<boolean>;
-  readonly playSynthNotes?: OutPort<readonly number[]>;
 }
 
 export interface ElmApp {
