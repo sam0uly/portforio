@@ -10,7 +10,7 @@ type Route
     | ComponentsIndex
     | ComponentDetail Slug
     | OgImagesRoute
-    | NotFoundRoute String
+    | NotFound String
 
 
 fromPath : String -> Route
@@ -49,7 +49,7 @@ fromPath raw =
                 BlogPost slug
 
             Nothing ->
-                NotFoundRoute ("/" ++ cleaned)
+                BlogIndex
 
     else if cleaned == "components" then
         ComponentsIndex
@@ -60,10 +60,10 @@ fromPath raw =
                 ComponentDetail slug
 
             Nothing ->
-                NotFoundRoute ("/" ++ cleaned)
+                ComponentsIndex
 
     else
-        NotFoundRoute ("/" ++ cleaned)
+        NotFound ("/" ++ cleaned)
 
 
 toPath : Route -> String
@@ -87,9 +87,9 @@ toPath route =
         OgImagesRoute ->
             "/og-images"
 
-        NotFoundRoute raw ->
-            if String.startsWith "/" raw then
-                raw
+        NotFound path ->
+            if String.startsWith "/" path then
+                path
 
             else
-                "/" ++ raw
+                "/" ++ path

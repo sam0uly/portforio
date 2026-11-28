@@ -66,9 +66,6 @@ port activeHeadingChanged : (String -> msg) -> Sub msg
 port footerVisibilityChanged : (Bool -> msg) -> Sub msg
 
 
-port playSynthNotes : List Int -> Cmd msg
-
-
 type alias Flags =
     { currentYear : String
     , diveDepthMeters : String
@@ -94,6 +91,7 @@ type alias Model =
     , motionPlaying : Bool
     , bayerMask : BayerMask.Model
     , tocWing : TocWingMorph.Model
+    , escapeWing : TocWingMorph.Model
     , prWing : TocWingMorph.Model
     , prWingOpen : Bool
     , ditherTop : DitherTop.Model
@@ -102,11 +100,11 @@ type alias Model =
     , footerVisible : Bool
     , blog : Blog.Model
     , components : Components.Model
+    , notFound : NotFound.Model
     , ogImages : OgImages.Model
     , openWorkId : Maybe String
     , hoveredWork : Maybe WorkSection.HoverRect
     , githubGraph : GithubGraph.Model
-    , notFound : NotFound.Model
     , copyState : CopyState
     , liveAnnouncement : String
     }
@@ -117,11 +115,11 @@ type Msg
     | FooterDitherMsg DitherFooter.Msg
     | BlogMsg Blog.Msg
     | ComponentsMsg Components.Msg
+    | NotFoundMsg NotFound.Msg
     | OgImagesMsg OgImages.Msg
     | ToggleWorkDrawer String
     | HoverWorkDrawer (Maybe WorkSection.HoverRect)
     | GithubGraphMsg GithubGraph.Msg
-    | NotFoundMsg NotFound.Msg
     | TogglePrWing
     | ClosePrWing
     | AnimationTick Float
@@ -228,13 +226,13 @@ metaForRoute route blogModel componentsModel =
                     , ogImageAlt = "Component not found."
                     }
 
-        NotFoundRoute _ ->
-            { title = "404 · Page not found | Samouly"
-            , description = "The requested page could not be found."
+        NotFound _ ->
+            { title = "404 Not Found | Samouly"
+            , description = "Requested route was not found on portforio.samouly.fun."
             , canonical = canonical
             , ogType = "website"
             , ogImage = siteOrigin ++ "/og-image.jpg"
-            , ogImageAlt = "404 Page not found."
+            , ogImageAlt = "404 Not Found on Samouly portfolio."
             }
 
         _ ->
@@ -350,6 +348,7 @@ init rawFlags url navKey =
                     _ ->
                         False
                 )
+      , escapeWing = TocWingMorph.init decodedFlags.prefersReducedMotion (isNotFoundRoute initialRoute)
       , prWing = TocWingMorph.init decodedFlags.prefersReducedMotion False
       , prWingOpen = False
       , ditherTop = topModel
@@ -358,11 +357,11 @@ init rawFlags url navKey =
       , footerVisible = True
       , blog = blogModel
       , components = componentsModel
+      , notFound = NotFound.init
       , ogImages = OgImages.init decodedFlags.blogPosts
       , openWorkId = Nothing
       , hoveredWork = Nothing
       , githubGraph = githubModel
-      , notFound = NotFound.init
       , copyState = CopyIdle
       , liveAnnouncement = ""
       }
@@ -393,25 +392,18 @@ subscriptions model =
                 _ ->
                     False
 
-        onNotFound =
-            case model.route of
-                NotFoundRoute _ ->
-                    True
-
-                _ ->
-                    False
-
         needsHighFps =
             BayerMask.isAnimating model.bayerMask
                 || TocWingMorph.isAnimating model.tocWing
+                || TocWingMorph.isAnimating model.escapeWing
                 || TocWingMorph.isAnimating model.prWing
                 || (onHome && DitherTop.isAnimating model.ditherTop)
                 || (model.footerVisible && DitherFooter.isAnimating model.ditherFooter)
                 || (onDitherComponent && Components.isPreviewFooterAnimating model.components)
-                || (onNotFound && NotFound.isAnimating (model.motionPlaying && not model.flags.prefersReducedMotion) model.notFound)
+                || (isNotFoundRoute model.route && NotFound.isAnimating model.notFound)
 
         needsAmbientFooter =
-            model.footerVisible && model.motionPlaying && not model.flags.prefersReducedMotion
+            (model.footerVisible || isNotFoundRoute model.route) && model.motionPlaying && not model.flags.prefersReducedMotion
     in
     Sub.batch
         [ clipboardResult GotClipboardResult
@@ -427,6 +419,16 @@ subscriptions model =
           else
             Sub.none
         ]
+
+
+isNotFoundRoute : Route -> Bool
+isNotFoundRoute route =
+    case route of
+        NotFound _ ->
+            True
+
+        _ ->
+            False
 
 
 themeToString : Theme -> String
@@ -497,6 +499,11 @@ update msg model =
 
         ResetHeadingCopy ->
             ( { model | blog = Blog.clearCopiedHeading model.blog }
+            , Cmd.none
+            )
+
+        NotFoundMsg subMsg ->
+            ( { model | notFound = NotFound.update subMsg model.notFound }
             , Cmd.none
             )
 
@@ -583,19 +590,6 @@ update msg model =
         GithubGraphMsg subMsg ->
             ( { model | githubGraph = GithubGraph.update subMsg model.githubGraph }
             , Cmd.none
-            )
-
-        NotFoundMsg subMsg ->
-            let
-                ( nextNotFound, notes ) =
-                    NotFound.update subMsg model.notFound
-            in
-            ( { model | notFound = nextNotFound }
-            , if List.isEmpty notes then
-                Cmd.none
-
-              else
-                playSynthNotes notes
             )
 
         TogglePrWing ->
@@ -701,6 +695,19 @@ update msg model =
                         |> TocWingMorph.setOpen model.flags.prefersReducedMotion shouldWingOpen
                         |> TocWingMorph.tick dtMs
 
+                shouldEscapeOpen =
+                    case ( nextRoute, nextPending ) of
+                        ( r, Nothing ) ->
+                            isNotFoundRoute r
+
+                        ( _, Just pending ) ->
+                            isNotFoundRoute pending
+
+                nextEscapeWing =
+                    model.escapeWing
+                        |> TocWingMorph.setOpen model.flags.prefersReducedMotion shouldEscapeOpen
+                        |> TocWingMorph.tick dtMs
+
                 routeSupportsPrWing r =
                     case r of
                         Home ->
@@ -743,20 +750,8 @@ update msg model =
 
                     else
                         ( False, 0, 0 )
-                ( nextNotFound, synthNotes ) =
-                    case model.route of
-                        NotFoundRoute _ ->
-                            NotFound.tick (model.motionPlaying && not model.flags.prefersReducedMotion) dtMs model.notFound
-
-                        _ ->
-                            ( model.notFound, [] )
-
                 tickCmd =
-                    if List.isEmpty synthNotes then
-                        maskCmd
-
-                    else
-                        Cmd.batch [ maskCmd, playSynthNotes synthNotes ]
+                    maskCmd
             in
             ( { model
                 | theme = nextTheme
@@ -765,6 +760,7 @@ update msg model =
                 , lastPostSlug = nextLastSlug
                 , bayerMask = nextMask
                 , tocWing = nextTocWing
+                , escapeWing = nextEscapeWing
                 , prWing = nextPrWing
                 , prWingOpen = shouldPrOpen
                 , ditherAccumMs = nextDitherAccum
@@ -794,7 +790,12 @@ update msg model =
 
                         _ ->
                             model.components
-                , notFound = nextNotFound
+                , notFound =
+                    if isNotFoundRoute model.route then
+                        NotFound.tick model.motionPlaying dtMs model.notFound
+
+                    else
+                        model.notFound
               }
             , tickCmd
             )
@@ -925,8 +926,8 @@ startNavigation shouldPush target model =
                     OgImagesRoute ->
                         "Opened Open Graph gallery."
 
-                    NotFoundRoute _ ->
-                        "Page not found."
+                    NotFound _ ->
+                        "404. Page not found."
 
             pushCmd =
                 if shouldPush then
@@ -963,6 +964,9 @@ startNavigation shouldPush target model =
             nextWing =
                 TocWingMorph.setOpen model.flags.prefersReducedMotion targetIsPost model.tocWing
 
+            nextEscapeWing =
+                TocWingMorph.setOpen model.flags.prefersReducedMotion (isNotFoundRoute target) model.escapeWing
+
             nextPrOpen =
                 model.prWingOpen
                     && (case target of
@@ -992,6 +996,7 @@ startNavigation shouldPush target model =
                             model.lastPostSlug
                 , bayerMask = nextMask
                 , tocWing = nextWing
+                , escapeWing = nextEscapeWing
                 , prWing = nextPrWing
                 , prWingOpen = nextPrOpen
                 , liveAnnouncement = announcement
@@ -1004,6 +1009,7 @@ startNavigation shouldPush target model =
                 | pendingRoute = Just target
                 , bayerMask = nextMask
                 , tocWing = nextWing
+                , escapeWing = nextEscapeWing
                 , prWing = nextPrWing
                 , prWingOpen = nextPrOpen
                 , liveAnnouncement = announcement
@@ -1106,22 +1112,6 @@ viewComponentDetailLazy theme motionPlaying currentYear githubGraph prOpen prCov
     Components.viewDetail (makeComponentsConfig theme motionPlaying currentYear githubGraph prOpen prCoverage) compModel slug
 
 
-viewNotFoundLazy : Theme -> Bool -> String -> String -> NotFound.Model -> Html Msg
-viewNotFoundLazy theme motionPlaying currentYear missingPath notFoundModel =
-    NotFound.view
-        { toMsg = NotFoundMsg
-        , onBackHome = Navigate Home
-        , onOpenBlog = Navigate BlogIndex
-        , onToggleTheme = ToggleTheme
-        , onToggleMotion = ToggleMotion
-        , theme = theme
-        , motionPlaying = motionPlaying
-        , currentYear = currentYear
-        }
-        missingPath
-        notFoundModel
-
-
 viewDesktopTocWingLazy : Bool -> Float -> Theme -> BayerMask.Model -> Blog.Model -> Maybe Slug -> Html Msg
 viewDesktopTocWingLazy wingMoving morphProgress theme bayerMask blog wingSlug =
     Blog.viewDesktopTocWing
@@ -1162,6 +1152,32 @@ viewDesktopPrWingLazy wingMoving morphProgress theme bayerMask graphModel =
             Lazy.lazy2 BayerMask.viewOverlay theme bayerMask
         )
         graphModel
+
+
+makeNotFoundConfig : Theme -> Bool -> String -> NotFound.ViewConfig Msg
+makeNotFoundConfig theme motionPlaying currentYear =
+    { toMsg = NotFoundMsg
+    , onNavigate = Navigate
+    , onToggleTheme = ToggleTheme
+    , onToggleMotion = ToggleMotion
+    , theme = theme
+    , motionPlaying = motionPlaying
+    , currentYear = currentYear
+    }
+
+
+viewDesktopEscapeWingLazy : Bool -> Float -> Theme -> Bool -> BayerMask.Model -> Html Msg
+viewDesktopEscapeWingLazy wingMoving morphProgress theme motionPlaying bayerMask =
+    NotFound.viewDesktopEscapeWing
+        (makeNotFoundConfig theme motionPlaying "")
+        morphProgress
+        (BayerMask.sheetTintColorStyle theme bayerMask)
+        (if wingMoving then
+            text ""
+
+         else
+            Lazy.lazy2 BayerMask.viewOverlay theme bayerMask
+        )
 
 
 viewMobilePrOverlayLazy : Bool -> Theme -> BayerMask.Model -> GithubGraph.Model -> Html Msg
@@ -1231,8 +1247,8 @@ view model =
             OgImagesRoute ->
                 "Open Graph Studio | Samouly"
 
-            NotFoundRoute _ ->
-                "404 · Page not found | Samouly"
+            NotFound _ ->
+                "404 Not Found | Samouly"
     , body =
         viewSheetBody model
     }
@@ -1273,6 +1289,7 @@ viewSheetBody model =
                                 model.lastPostSlug
                   in
                   Lazy.lazy6 viewDesktopTocWingLazy (TocWingMorph.isAnimating model.tocWing) (TocWingMorph.progress model.tocWing) model.theme model.bayerMask model.blog wingSlug
+                , Lazy.lazy5 viewDesktopEscapeWingLazy (TocWingMorph.isAnimating model.escapeWing) (TocWingMorph.progress model.escapeWing) model.theme model.motionPlaying model.bayerMask
                 , Lazy.lazy5 viewDesktopPrWingLazy (TocWingMorph.isAnimating model.prWing) (TocWingMorph.progress model.prWing) model.theme model.bayerMask model.githubGraph
                 , div
                     ([ Attr.id "content-sheet"
@@ -1322,8 +1339,11 @@ viewSheetBody model =
                                 OgImagesRoute ->
                                     Lazy.lazy5 viewOgImagesLazy model.theme model.motionPlaying model.flags.currentYear model.blog.posts model.ogImages
 
-                                NotFoundRoute missingPath ->
-                                    Lazy.lazy5 viewNotFoundLazy model.theme model.motionPlaying model.flags.currentYear missingPath model.notFound
+                                NotFound requestedPath ->
+                                    NotFound.view
+                                        (makeNotFoundConfig model.theme model.motionPlaying model.flags.currentYear)
+                                        requestedPath
+                                        model.notFound
                             ]
                         , Lazy.lazy2 viewFooter model.theme model.ditherFooter
                         ]
