@@ -118,7 +118,7 @@ view config requestedPath model =
                         [ text "Page not found." ]
                     , p [ Attr.class "text-[14.5px] leading-[1.6] text-pretty text-[var(--page-muted)]" ]
                         [ text "Nothing lives at "
-                        , code [ Attr.class "font-mono text-[12.5px] px-1.5 py-0.5 rounded-sm bg-[var(--code-bg)] border border-[var(--code-border)] text-[var(--page-fg)] break-all" ]
+                        , code [ Attr.class "font-mono text-[12.5px] px-1.5 py-0.5 code-squircle bg-[var(--code-bg)] border border-[var(--code-border)] text-[var(--page-fg)] break-all" ]
                             [ text displayPath ]
                         , text ". Head back to the portfolio or jump to another route."
                         ]

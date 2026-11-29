@@ -167,6 +167,11 @@
   corner-shape: squircle;
 }
 
+.code-squircle {
+  border-radius: 0.45rem;
+  corner-shape: squircle;
+}
+
 .toc-wing-squircle {
   border-top-left-radius: 2rem;
   border-bottom-left-radius: 2rem;
@@ -442,6 +447,10 @@
 
   .btn-squircle {
     border-radius: 0.6rem;
+  }
+
+  .code-squircle {
+    border-radius: 0.3rem;
   }
 
   .toc-wing-squircle {
