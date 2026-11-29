@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const SITE = 'https://portforio.samouly.fun';
@@ -72,10 +72,31 @@ export function loadRawBlogPosts(blogDir = BLOG_DIR) {
   return posts;
 }
 
+export function loadRawTwigDocs(docsDir = resolve(ROOT, 'content/twig/docs')) {
+  if (!existsSync(docsDir)) return [];
+  const files = readdirSync(docsDir).filter((f) => f.endsWith('.md')).sort();
+  const docs = files.map((file) => {
+    const raw = readFileSync(join(docsDir, file), 'utf8');
+    const { meta } = parseFrontmatter(raw);
+    const slug = meta.slug !== undefined ? String(meta.slug) : file.replace(/\.md$/, '');
+    const order = Number(meta.order) || 0;
+    return {
+      file,
+      slug,
+      order,
+      title: meta.title || slug || file.replace(/\.md$/, ''),
+    };
+  });
+  docs.sort((a, b) => a.order - b.order || a.file.localeCompare(b.file));
+  return docs;
+}
+
 export function generateSeoFiles(rootDir = ROOT) {
   const blogDir = resolve(rootDir, 'content/blog');
+  const twigDocsDir = resolve(rootDir, 'content/twig/docs');
   const publicDir = resolve(rootDir, 'public');
   const posts = loadRawBlogPosts(blogDir);
+  const twigDocs = loadRawTwigDocs(twigDocsDir);
   const latestDate = posts[0]?.date || '2026-11-22';
 
   // 1. public/sitemap.xml
@@ -87,6 +108,13 @@ export function generateSeoFiles(rootDir = ROOT) {
       lastmod: p.date,
       changefreq: 'monthly',
       priority: '0.8',
+    })),
+    { loc: `${SITE}/twig`, lastmod: latestDate, changefreq: 'weekly', priority: '0.9' },
+    ...twigDocs.map((d) => ({
+      loc: d.slug === '' ? `${SITE}/twig/docs` : `${SITE}/twig/docs/${d.slug}`,
+      lastmod: latestDate,
+      changefreq: 'monthly',
+      priority: d.slug === '' ? '0.8' : '0.7',
     })),
     { loc: `${SITE}/llms.txt`, lastmod: latestDate, changefreq: 'monthly', priority: '0.7' },
     { loc: `${SITE}/llms-full.txt`, lastmod: latestDate, changefreq: 'monthly', priority: '0.7' },
