@@ -333,10 +333,10 @@ async function main() {
       `(async () => {
         const deadline = Date.now() + 15000;
         while (Date.now() < deadline) {
-          if (document.getElementById('og-blog-1') && document.getElementById('og-post-2')) break;
+          if (document.getElementById('og-blog-1') && document.getElementById('og-twig-1') && document.getElementById('og-post-2')) break;
           await new Promise((r) => setTimeout(r, 50));
         }
-        if (!document.getElementById('og-blog-1') || !document.getElementById('og-post-2')) {
+        if (!document.getElementById('og-blog-1') || !document.getElementById('og-twig-1') || !document.getElementById('og-post-2')) {
           throw new Error('Timed out waiting for /og-images cards to render');
         }
         const style = document.createElement('style');
@@ -372,6 +372,10 @@ async function main() {
     const blogOut = join(OG_OUT_DIR, 'blog.jpg');
     await captureCard(cdp, sessionId, 'og-blog-1', blogOut);
     console.log(`[og] generated dist/og/blog.jpg`);
+
+    const twigOut = join(OG_OUT_DIR, 'twig.jpg');
+    await captureCard(cdp, sessionId, 'og-twig-1', twigOut);
+    console.log(`[og] generated dist/og/twig.jpg`);
 
     for (const post of posts) {
       await evalJs(

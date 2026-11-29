@@ -102,6 +102,11 @@ view config model =
             "selected for /blog"
             [ viewCardFrame "og-blog-1" "01" "Writing Sheet" (ogBlogWritingSheet config)
             ]
+        , viewGroup
+            "Twig"
+            "selected for /twig & /twig/docs"
+            [ viewCardFrame "og-twig-1" "01" "Twig Sheet" (ogTwigSheet ())
+            ]
         , viewPostGroup config selectedPost
         , viewUtilityBar config
         ]
@@ -123,12 +128,12 @@ viewPageHeader config =
                 , span [] [ text "Portfolio" ]
                 ]
             , span [ Attr.class "font-mono text-[11px] text-[var(--page-subtle)] tabular-nums" ]
-                [ text "3 cards · 1200×630" ]
+                [ text "4 cards · 1200×630" ]
             ]
         , h1 [ Attr.class "font-display font-semibold text-2xl sm:text-[2rem] leading-[1.12] tracking-[-0.03em] text-[var(--page-fg)]" ]
             [ text "Open Graph Studio" ]
         , p [ Attr.class "text-[14.5px] leading-relaxed text-[var(--page-muted)] text-pretty" ]
-            [ text "1200×630 social cards for the home page, blog index, and auto-generated blog posts, built with the site's Grainient surfaces, squircles, Bayer dither badges, and Shiki palettes. Toggle Light/Dark below to inspect both themes." ]
+            [ text "1200×630 social cards for the home page, blog index, twig, and auto-generated blog posts, built with the site's Grainient surfaces, squircles, Bayer dither badges, and Shiki palettes. Toggle Light/Dark below to inspect both themes." ]
         , div
             [ Attr.attribute "role" "separator"
             , Attr.class "pt-4 pb-1 flex items-center justify-center text-[var(--page-subtle)]/65"
@@ -388,6 +393,73 @@ ogBlogWritingSheet config =
                     ]
                 , span [ Attr.class "font-mono text-[1.35cqw] text-[var(--page-subtle)]" ]
                     [ text "portforio.samouly.fun/blog" ]
+                ]
+            , div [ Attr.class "pointer-events-none absolute right-[1.1cqw] top-[5cqw] bottom-0 w-[0.95cqw] rounded-t-full grainient-scroll-track" ] []
+            ]
+        ]
+
+
+
+-- ============================================================================
+-- TWIG OG CARD (SELECTED)
+-- ============================================================================
+
+
+ogTwigSheet : () -> Html msg
+ogTwigSheet _ =
+    div [ Attr.class "og-grainient relative w-full h-full pt-[6.5cqw] px-[6.5cqw] flex flex-col" ]
+        [ div [ Attr.class "og-squircle-top relative flex-1 bg-[var(--page-bg)] shadow-[var(--sheet-outer-shadow)] px-[5cqw] pt-[4.2cqw] pb-[3.2cqw] flex flex-col justify-between overflow-hidden" ]
+            [ div [ Attr.class "flex items-start justify-between gap-[3cqw]" ]
+                [ div [ Attr.class "space-y-[1.4cqw] min-w-0 flex-1" ]
+                    [ div [ Attr.class "flex items-center gap-[1cqw]" ]
+                        [ ogBadge "Twig" "var(--callout-note-bg)" "var(--callout-note-fg)"
+                        , ogBadge "Go · TUI" "var(--callout-tip-bg)" "var(--callout-tip-fg)"
+                        ]
+                    , h3 [ Attr.class "font-display font-semibold text-[4.6cqw] leading-[1.04] tracking-[-0.035em] text-[var(--page-fg)] text-balance" ]
+                        [ text "Live terminal diff viewer." ]
+                    , p [ Attr.class "text-[1.85cqw] leading-[1.48] text-[var(--page-muted)] max-w-[46cqw]" ]
+                        [ text "For working trees bigger than your screen. Watches while you edit, pages million-line diffs, and stages line-by-line in a single static "
+                        , span [ Attr.class "text-[var(--page-fg)] font-medium" ] [ text "Go" ]
+                        , text " binary."
+                        ]
+                    ]
+                , div [ Attr.class "w-[23cqw] shrink-0 og-squircle-sm bg-[#050505] light:bg-[#0e0e12] px-[2.2cqw] py-[1.6cqw] ring-1 ring-[var(--page-line)]" ]
+                    [ img
+                        [ Attr.src "/images/twig-logo.png"
+                        , Attr.alt "twig wordmark"
+                        , Attr.class "block w-full h-auto"
+                        ]
+                        []
+                    ]
+                ]
+            , div [ Attr.class "space-y-[1.8cqw]" ]
+                [ div [ Attr.class "text-[var(--page-subtle)]/55" ]
+                    [ ditherDividerSvg 160 "w-full" ]
+                , div [ Attr.class "flex items-center justify-between gap-[2cqw]" ]
+                    [ div [ Attr.class "og-squircle-sm bg-[var(--code-bg)] px-[2cqw] py-[1cqw] font-mono text-[1.45cqw] text-[var(--page-fg)] flex items-center gap-[1cqw]" ]
+                        [ span [ Attr.class "text-[var(--page-subtle)]" ] [ text "$" ]
+                        , span [] [ text "go install samouly.fun/twig@latest" ]
+                        ]
+                    , div [ Attr.class "flex items-center gap-[1.8cqw] font-mono text-[1.35cqw] text-[var(--page-subtle)] tabular-nums shrink-0" ]
+                        [ span [] [ span [ Attr.class "text-[var(--page-fg)] font-medium" ] [ text "~11 MB" ], text " bin" ]
+                        , span [] [ span [ Attr.class "text-[var(--page-fg)] font-medium" ] [ text "~150 ms" ], text " watch" ]
+                        , span [] [ span [ Attr.class "text-[var(--page-fg)] font-medium" ] [ text "64" ], text " langs" ]
+                        ]
+                    ]
+                ]
+            , div [ Attr.class "flex items-center justify-between pt-[0.6cqw]" ]
+                [ div [ Attr.class "flex items-center gap-[1.2cqw]" ]
+                    [ img
+                        [ Attr.src "/images/sam0-avatar.png"
+                        , Attr.alt "Alaa El-Samouly"
+                        , Attr.class "size-[2.8cqw] og-squircle-sm object-cover shrink-0 ring-1 ring-[var(--page-line)]"
+                        ]
+                        []
+                    , span [ Attr.class "font-mono text-[1.35cqw] text-[var(--page-muted)]" ]
+                        [ text "Alaa El-Samouly" ]
+                    ]
+                , span [ Attr.class "font-mono text-[1.35cqw] text-[var(--page-subtle)]" ]
+                    [ text "portforio.samouly.fun/twig" ]
                 ]
             , div [ Attr.class "pointer-events-none absolute right-[1.1cqw] top-[5cqw] bottom-0 w-[0.95cqw] rounded-t-full grainient-scroll-track" ] []
             ]
