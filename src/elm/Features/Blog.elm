@@ -1,6 +1,8 @@
 module Features.Blog exposing
-    ( Block(..)
+    ( ArticleConfig
+    , Block(..)
     , Inline(..)
+    , ListItem
     , Model
     , Msg
     , Post
@@ -14,18 +16,26 @@ module Features.Blog exposing
     , init
     , setActiveHeading
     , update
+    , viewArticleBlocks
+    , viewCopyIcon
     , viewDesktopTocWing
+    , viewDitherBadge
+    , viewDitherDivider
+    , viewDitherHeaderDivider
+    , viewFooterUtilityBar
     , viewIndex
     , viewMarkdownBlocks
     , viewMobileTocOverlay
     , viewPost
+    , viewVerticalHeading
+    , viewVerticalLabel
     )
 
 import Data.HeadingId as HeadingId exposing (HeadingId)
 import Data.Slug as Slug exposing (Slug)
 import Data.Theme as Theme exposing (Theme(..))
 import Effects.TocWingMorph as TocWingMorph
-import Html exposing (Html, a, article, blockquote, button, code, del, div, em, h1, h2, h3, h4, h5, h6, input, li, nav, ol, p, pre, section, span, strong, table, tbody, td, text, th, thead, tr, ul)
+import Html exposing (Html, a, article, blockquote, button, code, del, details, div, em, h1, h2, h3, h4, h5, h6, input, li, nav, ol, p, pre, section, span, strong, summary, table, tbody, td, text, th, thead, tr, ul)
 import Html.Attributes as Attr
 import Html.Events as Events
 import Html.Lazy as Lazy
@@ -49,7 +59,9 @@ type Inline
     | StrongItalic String
     | Strike String
     | InlineCode String
+    | Kbd String
     | Link String String
+    | CodeLink String String
 
 
 type alias CardItem =
@@ -58,15 +70,22 @@ type alias CardItem =
     }
 
 
+type alias ListItem =
+    { inlines : List Inline
+    , children : List (List Inline)
+    }
+
+
 type Block
     = Heading Int HeadingId (List Inline)
     | Paragraph (List Inline)
     | Blockquote (List Inline)
-    | Callout String (List Block)
+    | Callout String (List Inline) (List Block)
+    | Details String (List Block)
     | CardGroup (List CardItem)
     | CodeBlock String String String (List (List CodeToken))
-    | ListBlock Bool (List (List Inline))
-    | TableBlock (List (List Inline)) (List (List (List Inline)))
+    | ListBlock Bool (List ListItem)
+    | TableBlock (List String) (List (List Inline)) (List (List (List Inline)))
     | HorizontalRule
 
 
@@ -347,14 +366,43 @@ decodeInline =
                     "code" ->
                         Decode.map InlineCode (Decode.field "text" Decode.string)
 
+                    "kbd" ->
+                        Decode.map Kbd (Decode.field "text" Decode.string)
+
                     "link" ->
-                        Decode.map2 Link
+                        Decode.map3
+                            (\label href isCode ->
+                                if isCode then
+                                    CodeLink label href
+
+                                else
+                                    Link label href
+                            )
                             (Decode.field "text" Decode.string)
                             (Decode.field "href" Decode.string)
+                            (Decode.oneOf
+                                [ Decode.field "isCode" Decode.bool
+                                , Decode.succeed False
+                                ]
+                            )
 
                     _ ->
                         Decode.map PlainText (Decode.field "text" Decode.string)
             )
+
+
+decodeListItem : Decoder ListItem
+decodeListItem =
+    Decode.oneOf
+        [ Decode.map2 ListItem
+            (Decode.field "inlines" (Decode.list decodeInline))
+            (Decode.oneOf
+                [ Decode.field "children" (Decode.list (Decode.list decodeInline))
+                , Decode.succeed []
+                ]
+            )
+        , Decode.map (\inlines -> { inlines = inlines, children = [] }) (Decode.list decodeInline)
+        ]
 
 
 decodeCardItem : Decoder CardItem
@@ -388,8 +436,18 @@ decodeBlock =
                         Decode.map Blockquote (Decode.field "inlines" (Decode.list decodeInline))
 
                     "callout" ->
-                        Decode.map2 Callout
+                        Decode.map3 Callout
                             (Decode.field "variant" Decode.string)
+                            (Decode.oneOf
+                                [ Decode.field "titleInlines" (Decode.list decodeInline)
+                                , Decode.succeed []
+                                ]
+                            )
+                            (Decode.field "blocks" (Decode.list (Decode.lazy (\_ -> decodeBlock))))
+
+                    "details" ->
+                        Decode.map2 Details
+                            (Decode.field "summary" Decode.string)
                             (Decode.field "blocks" (Decode.list (Decode.lazy (\_ -> decodeBlock))))
 
                     "cardGroup" ->
@@ -398,7 +456,11 @@ decodeBlock =
                     "code" ->
                         Decode.map4 CodeBlock
                             (Decode.field "lang" Decode.string)
-                            (Decode.field "filename" Decode.string)
+                            (Decode.oneOf
+                                [ Decode.field "filename" Decode.string
+                                , Decode.succeed ""
+                                ]
+                            )
                             (Decode.field "code" Decode.string)
                             (Decode.oneOf
                                 [ Decode.field "lines" (Decode.list (Decode.list decodeCodeToken))
@@ -409,10 +471,15 @@ decodeBlock =
                     "list" ->
                         Decode.map2 ListBlock
                             (Decode.field "ordered" Decode.bool)
-                            (Decode.field "items" (Decode.list (Decode.list decodeInline)))
+                            (Decode.field "items" (Decode.list decodeListItem))
 
                     "table" ->
-                        Decode.map2 TableBlock
+                        Decode.map3 TableBlock
+                            (Decode.oneOf
+                                [ Decode.field "alignments" (Decode.list Decode.string)
+                                , Decode.succeed []
+                                ]
+                            )
                             (Decode.field "headers" (Decode.list (Decode.list decodeInline)))
                             (Decode.field "rows" (Decode.list (Decode.list (Decode.list decodeInline))))
 
@@ -1219,9 +1286,10 @@ viewMobileTocOverlay config tintStyle model slug =
                     ]
 
 
-type alias BlockConfig msg =
+type alias ArticleConfig msg =
     { onCopyCode : String -> msg
     , onCopyHeading : Maybe (HeadingId -> msg)
+    , onNavigateHref : Maybe (String -> msg)
     , theme : Theme
     , copiedCode : Maybe String
     , copiedHeading : Maybe HeadingId
@@ -1234,6 +1302,7 @@ viewMarkdownBlocks onCopyCode theme copiedCode blocks =
         cfg =
             { onCopyCode = onCopyCode
             , onCopyHeading = Nothing
+            , onNavigateHref = Nothing
             , theme = theme
             , copiedCode = copiedCode
             , copiedHeading = Nothing
@@ -1243,17 +1312,8 @@ viewMarkdownBlocks onCopyCode theme copiedCode blocks =
         (List.map (viewBlock cfg) blocks)
 
 
-viewArticleBody : (Msg -> msg) -> Theme -> Maybe String -> Maybe HeadingId -> List Block -> Html msg
-viewArticleBody toMsg theme copiedCode copiedHeading blocks =
-    let
-        cfg =
-            { onCopyCode = \snippet -> toMsg (CopyCode snippet)
-            , onCopyHeading = Just (\id -> toMsg (CopyHeadingLink id))
-            , theme = theme
-            , copiedCode = copiedCode
-            , copiedHeading = copiedHeading
-            }
-    in
+viewArticleBlocks : ArticleConfig msg -> List Block -> Html msg
+viewArticleBlocks cfg blocks =
     article
         [ Attr.id "article-body"
         , Attr.class "mt-8 sm:mt-9 min-w-0 space-y-4 text-[14.5px] sm:text-[15px] leading-[1.72] text-[var(--page-muted)]"
@@ -1261,11 +1321,24 @@ viewArticleBody toMsg theme copiedCode copiedHeading blocks =
         (List.map (viewBlock cfg) blocks)
 
 
-viewHeadingAnchor : BlockConfig msg -> HeadingId -> List Inline -> Html msg
+viewArticleBody : (Msg -> msg) -> Theme -> Maybe String -> Maybe HeadingId -> List Block -> Html msg
+viewArticleBody toMsg theme copiedCode copiedHeading blocks =
+    viewArticleBlocks
+        { onCopyCode = \snippet -> toMsg (CopyCode snippet)
+        , onCopyHeading = Just (\id -> toMsg (CopyHeadingLink id))
+        , onNavigateHref = Nothing
+        , theme = theme
+        , copiedCode = copiedCode
+        , copiedHeading = copiedHeading
+        }
+        blocks
+
+
+viewHeadingAnchor : ArticleConfig msg -> HeadingId -> List Inline -> Html msg
 viewHeadingAnchor cfg id inlines =
     case cfg.onCopyHeading of
         Nothing ->
-            span [] (List.map viewInline inlines)
+            span [] (List.map (viewInline cfg) inlines)
 
         Just onCopy ->
             let
@@ -1284,7 +1357,7 @@ viewHeadingAnchor cfg id inlines =
                     )
                 , Attr.class ("group/heading inline-flex items-baseline gap-2 rounded-xs transition-colors duration-150 " ++ focusRing)
                 ]
-                [ span [] (List.map viewInline inlines)
+                [ span [] (List.map (viewInline cfg) inlines)
                 , span
                     [ Attr.attribute "aria-hidden" "true"
                     , Attr.class
@@ -1308,7 +1381,7 @@ viewHeadingAnchor cfg id inlines =
                 ]
 
 
-viewBlock : BlockConfig msg -> Block -> Html msg
+viewBlock : ArticleConfig msg -> Block -> Html msg
 viewBlock cfg block =
     case block of
         Heading level id inlines ->
@@ -1356,41 +1429,69 @@ viewBlock cfg block =
 
         Paragraph inlines ->
             p [ Attr.class "text-pretty break-words" ]
-                (List.map viewInline inlines)
+                (List.map (viewInline cfg) inlines)
 
         Blockquote inlines ->
             blockquote [ Attr.class "pl-4 py-0.5 border-l-2 border-[var(--page-line)] text-[var(--page-fg)]/85 italic text-pretty" ]
-                (List.map viewInline inlines)
+                (List.map (viewInline cfg) inlines)
 
-        Callout variant blocks ->
+        Callout variant titleInlines blocks ->
             let
                 ( label, badgeBg, badgeFg ) =
                     case String.toLower variant of
                         "warning" ->
                             ( "Warning", "var(--callout-warn-bg)", "var(--callout-warn-fg)" )
 
+                        "warn" ->
+                            ( "Warning", "var(--callout-warn-bg)", "var(--callout-warn-fg)" )
+
                         "tip" ->
                             ( "Tip", "var(--callout-tip-bg)", "var(--callout-tip-fg)" )
 
+                        "fyi" ->
+                            ( "FYI", "var(--callout-note-bg)", "var(--callout-note-fg)" )
+
                         _ ->
                             ( "Note", "var(--callout-note-bg)", "var(--callout-note-fg)" )
+
+                headerNode =
+                    if List.isEmpty titleInlines then
+                        viewDitherBadge label badgeBg badgeFg
+
+                    else
+                        div [ Attr.class "flex flex-wrap items-center gap-x-2.5 gap-y-1" ]
+                            [ viewDitherBadge label badgeBg badgeFg
+                            , span [ Attr.class "text-[13.5px] font-medium text-[var(--page-fg)]" ]
+                                (List.map (viewInline cfg) titleInlines)
+                            ]
             in
             div [ Attr.class "my-5 box-squircle bg-[var(--surface-2)] px-4 py-3.5 sm:px-5 sm:py-4 space-y-2" ]
-                (span [ Attr.class "inline-flex items-stretch h-[20px] font-mono text-[9.5px] font-medium uppercase tracking-[0.16em]" ]
-                    [ span
-                        [ Attr.class "inline-flex items-center pl-2 pr-1.5 leading-none"
-                        , Attr.style "background-color" badgeBg
-                        , Attr.style "color" badgeFg
+                (headerNode :: List.map (viewBlock cfg) blocks)
+
+        Details summaryText blocks ->
+            details [ Attr.class "my-5 box-squircle bg-[var(--surface-1)] overflow-hidden group/details" ]
+                [ summary [ Attr.class ("cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center justify-between gap-x-3 px-4 py-3 font-mono text-xs text-[var(--page-fg)] hover:bg-[var(--surface-2)] transition-colors duration-150 select-none " ++ focusRing) ]
+                    [ span [] [ text summaryText ]
+                    , svg
+                        [ SvgAttr.viewBox "0 0 16 16"
+                        , SvgAttr.fill "none"
+                        , SvgAttr.class "size-3.5 shrink-0 text-[var(--page-subtle)] transition-transform duration-200 ease-out group-open/details:rotate-90"
+                        , Attr.attribute "aria-hidden" "true"
+                        , Attr.attribute "focusable" "false"
                         ]
-                        [ text label ]
-                    , span
-                        [ Attr.class "inline-flex items-stretch"
-                        , Attr.style "color" badgeBg
+                        [ path
+                            [ SvgAttr.d "M6.25 3.75L10.5 8L6.25 12.25"
+                            , SvgAttr.stroke "currentColor"
+                            , SvgAttr.strokeWidth "1.5"
+                            , SvgAttr.strokeLinecap "round"
+                            , SvgAttr.strokeLinejoin "round"
+                            ]
+                            []
                         ]
-                        [ ditherTailSvg ]
                     ]
-                    :: List.map (viewBlock cfg) blocks
-                )
+                , div [ Attr.class "px-4 pb-4 pt-1 space-y-3" ]
+                    (List.map (viewBlock cfg) blocks)
+                ]
 
         CardGroup cards ->
             let
@@ -1532,17 +1633,35 @@ viewBlock cfg block =
                         "list-disc pl-5 space-y-1.5 marker:text-[var(--page-subtle)]"
             in
             tag [ Attr.class listClass ]
-                (List.map (\inlines -> li [ Attr.class "pl-1 text-pretty" ] (List.map viewInline inlines)) items)
+                (List.map (viewListItem cfg) items)
 
-        TableBlock headers rows ->
-            div [ Attr.class "my-4 overflow-x-auto" ]
-                [ table [ Attr.class "w-full text-left border-collapse text-[13.5px]" ]
+        TableBlock alignments headers rows ->
+            let
+                alignAt idx =
+                    alignments
+                        |> List.drop idx
+                        |> List.head
+                        |> Maybe.withDefault "left"
+
+                alignClass idx =
+                    case alignAt idx of
+                        "right" ->
+                            "text-right tabular-nums"
+
+                        "center" ->
+                            "text-center"
+
+                        _ ->
+                            "text-left"
+            in
+            div [ Attr.class "my-4 overflow-x-auto scroll-clean" ]
+                [ table [ Attr.class "w-full border-collapse text-[13.5px]" ]
                     [ thead [ Attr.class "border-b border-[var(--page-line)]" ]
                         [ tr []
-                            (List.map
-                                (\cell ->
-                                    th [ Attr.class "py-2 pr-4 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--page-subtle)] font-medium" ]
-                                        (List.map viewInline cell)
+                            (List.indexedMap
+                                (\idx cell ->
+                                    th [ Attr.class ("py-2 pr-4 last:pr-0 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--page-subtle)] font-medium " ++ alignClass idx) ]
+                                        (List.map (viewInline cfg) cell)
                                 )
                                 headers
                             )
@@ -1551,10 +1670,10 @@ viewBlock cfg block =
                         (List.map
                             (\row ->
                                 tr []
-                                    (List.map
-                                        (\cell ->
-                                            td [ Attr.class "py-2 pr-4 align-top text-[var(--page-muted)]" ]
-                                                (List.map viewInline cell)
+                                    (List.indexedMap
+                                        (\idx cell ->
+                                            td [ Attr.class ("py-2 pr-4 last:pr-0 align-top text-[var(--page-muted)] " ++ alignClass idx) ]
+                                                (List.map (viewInline cfg) cell)
                                         )
                                         row
                                     )
@@ -1572,7 +1691,22 @@ viewBlock cfg block =
                 [ ditherDividerSvg ]
 
 
-viewCard : BlockConfig msg -> CardItem -> Html msg
+viewListItem : ArticleConfig msg -> ListItem -> Html msg
+viewListItem cfg item =
+    li [ Attr.class "pl-1 text-pretty" ]
+        (List.map (viewInline cfg) item.inlines
+            ++ (if List.isEmpty item.children then
+                    []
+
+                else
+                    [ ul [ Attr.class "mt-1.5 list-disc pl-5 space-y-1 marker:text-[var(--page-subtle)]" ]
+                        (List.map (\child -> li [ Attr.class "pl-1 text-pretty" ] (List.map (viewInline cfg) child)) item.children)
+                    ]
+               )
+        )
+
+
+viewCard : ArticleConfig msg -> CardItem -> Html msg
 viewCard cfg card =
     div [ Attr.class "p-4 box-squircle bg-[var(--surface-2)] space-y-2 text-[13.5px] leading-relaxed" ]
         (if String.isEmpty card.title then
@@ -1585,8 +1719,34 @@ viewCard cfg card =
         )
 
 
-viewInline : Inline -> Html msg
-viewInline inline =
+viewLink : ArticleConfig msg -> String -> Html msg -> Html msg
+viewLink cfg href content =
+    let
+        linkClass =
+            "text-[var(--page-fg)] underline decoration-current/35 underline-offset-4 hover:decoration-current transition-[color,text-decoration-color] duration-150 rounded-xs "
+                ++ focusRing
+    in
+    case ( String.startsWith "/" href, cfg.onNavigateHref ) of
+        ( True, Just toNavMsg ) ->
+            a
+                [ Attr.href href
+                , onInternalLinkClick (toNavMsg href)
+                , Attr.class linkClass
+                ]
+                [ content ]
+
+        _ ->
+            a
+                [ Attr.href href
+                , Attr.target "_blank"
+                , Attr.rel "noopener noreferrer"
+                , Attr.class linkClass
+                ]
+                [ content ]
+
+
+viewInline : ArticleConfig msg -> Inline -> Html msg
+viewInline cfg inline =
     case inline of
         PlainText str ->
             text str
@@ -1604,20 +1764,25 @@ viewInline inline =
             del [ Attr.class "line-through opacity-60" ] [ text str ]
 
         InlineCode str ->
-            code [ Attr.attribute "translate" "no", Attr.class "px-1.5 py-0.5 rounded-xs bg-[var(--tab-bg)] font-mono text-[0.86em] text-[var(--page-fg)]" ]
+            code [ Attr.attribute "translate" "no", Attr.class "px-1.5 py-0.5 code-squircle bg-[var(--tab-bg)] font-mono text-[0.86em] text-[var(--page-fg)]" ]
+                [ text str ]
+
+        Kbd str ->
+            Html.node "kbd"
+                [ Attr.attribute "translate" "no"
+                , Attr.class "inline-flex items-center px-1.5 py-0.5 mx-0.5 code-squircle bg-[var(--surface-2)] font-mono text-[11.5px] leading-none text-[var(--page-fg)] shadow-[inset_0_0_0_1px_var(--page-line),0_1px_0_var(--page-line)]"
+                ]
                 [ text str ]
 
         Link label href ->
-            a
-                [ Attr.href href
-                , Attr.target "_blank"
-                , Attr.rel "noopener noreferrer"
-                , Attr.class
-                    ("text-[var(--page-fg)] underline decoration-current/35 underline-offset-4 hover:decoration-current transition-[color,text-decoration-color] duration-150 rounded-xs "
-                        ++ focusRing
-                    )
-                ]
-                [ text label ]
+            viewLink cfg href (text label)
+
+        CodeLink label href ->
+            viewLink cfg
+                href
+                (code [ Attr.attribute "translate" "no", Attr.class "px-1.5 py-0.5 code-squircle bg-[var(--tab-bg)] font-mono text-[0.86em] text-[var(--page-fg)]" ]
+                    [ text label ]
+                )
 
 
 viewAdjacentNav : ViewConfig msg -> Maybe Post -> Maybe Post -> Html msg
@@ -1673,6 +1838,20 @@ viewAdjacentNav config prevPost nextPost =
 
 viewUtilityBar : ViewConfig msg -> String -> String -> msg -> Html msg
 viewUtilityBar config backHref backLabel backMsg =
+    viewFooterUtilityBar
+        { onToggleTheme = config.onToggleTheme
+        , onToggleMotion = config.onToggleMotion
+        , theme = config.theme
+        , motionPlaying = config.motionPlaying
+        , currentYear = config.currentYear
+        }
+        backHref
+        backLabel
+        backMsg
+
+
+viewFooterUtilityBar : { onToggleTheme : msg, onToggleMotion : msg, theme : Theme, motionPlaying : Bool, currentYear : String } -> String -> String -> msg -> Html msg
+viewFooterUtilityBar config backHref backLabel backMsg =
     div [ Attr.class "mt-10 sm:mt-12 space-y-3" ]
         [ div
             [ Attr.attribute "role" "separator"
@@ -1810,6 +1989,11 @@ chevronDownIcon isOpen =
             ]
             []
         ]
+
+
+viewCopyIcon : Bool -> Html msg
+viewCopyIcon =
+    morphCopyIcon
 
 
 morphCopyIcon : Bool -> Html msg
@@ -2000,6 +2184,33 @@ bayerDividerRects totalCols =
             ]
     in
     leftEdge ++ solidMid ++ rightEdge
+
+
+viewDitherBadge : String -> String -> String -> Html msg
+viewDitherBadge label badgeBg badgeFg =
+    span [ Attr.class "inline-flex items-stretch h-[20px] font-mono text-[9.5px] font-medium uppercase tracking-[0.16em]" ]
+        [ span
+            [ Attr.class "inline-flex items-center pl-2 pr-1.5 leading-none"
+            , Attr.style "background-color" badgeBg
+            , Attr.style "color" badgeFg
+            ]
+            [ text label ]
+        , span
+            [ Attr.class "inline-flex items-stretch"
+            , Attr.style "color" badgeBg
+            ]
+            [ ditherTailSvg ]
+        ]
+
+
+viewDitherDivider : Html msg
+viewDitherDivider =
+    ditherDividerSvg
+
+
+viewDitherHeaderDivider : Html msg
+viewDitherHeaderDivider =
+    ditherHeaderDividerSvg
 
 
 ditherDividerSvg : Html msg
