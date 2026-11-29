@@ -17,6 +17,7 @@ import Features.Components as Components
 import Features.GithubGraph as GithubGraph
 import Features.NotFound as NotFound
 import Features.OgImages as OgImages
+import Features.Twig as Twig
 import Features.WorkSection as WorkSection
 import Html exposing (Html, a, button, div, footer, h1, h2, main_, p, section, span, text)
 import Html.Attributes as Attr
@@ -50,6 +51,7 @@ port syncMeta :
     , ogType : String
     , ogImage : String
     , ogImageAlt : String
+    , favicon : String
     }
     -> Cmd msg
 
@@ -72,6 +74,7 @@ type alias Flags =
     , prefersReducedMotion : Bool
     , blogPosts : List Blog.Post
     , components : List Components.ComponentEntry
+    , twigDocs : List Twig.DocPage
     }
 
 
@@ -87,10 +90,12 @@ type alias Model =
     , route : Route
     , pendingRoute : Maybe Route
     , lastPostSlug : Maybe Slug
+    , lastTwigDocSlug : String
     , theme : Theme
     , motionPlaying : Bool
     , bayerMask : BayerMask.Model
     , tocWing : TocWingMorph.Model
+    , twigWing : TocWingMorph.Model
     , escapeWing : TocWingMorph.Model
     , prWing : TocWingMorph.Model
     , prWingOpen : Bool
@@ -100,6 +105,7 @@ type alias Model =
     , footerVisible : Bool
     , blog : Blog.Model
     , components : Components.Model
+    , twig : Twig.Model
     , notFound : NotFound.Model
     , ogImages : OgImages.Model
     , openWorkId : Maybe String
@@ -115,6 +121,7 @@ type Msg
     | FooterDitherMsg DitherFooter.Msg
     | BlogMsg Blog.Msg
     | ComponentsMsg Components.Msg
+    | TwigMsg Twig.Msg
     | NotFoundMsg NotFound.Msg
     | OgImagesMsg OgImages.Msg
     | ToggleWorkDrawer String
@@ -138,6 +145,8 @@ type Msg
     | ResetCodeCopy
     | ResetComponentCopy
     | ResetHeadingCopy
+    | ResetTwigCodeCopy
+    | ResetTwigHeadingCopy
 
 
 siteOrigin : String
@@ -150,8 +159,8 @@ emailAddress =
     "alasamouly@gmail.com"
 
 
-metaForRoute : Route -> Blog.Model -> Components.Model -> { title : String, description : String, canonical : String, ogType : String, ogImage : String, ogImageAlt : String }
-metaForRoute route blogModel componentsModel =
+metaForRoute : Route -> Blog.Model -> Components.Model -> Twig.Model -> { title : String, description : String, canonical : String, ogType : String, ogImage : String, ogImageAlt : String, favicon : String }
+metaForRoute route blogModel componentsModel twigModel =
     let
         path =
             Route.toPath route
@@ -161,6 +170,12 @@ metaForRoute route blogModel componentsModel =
 
         defaultDesc =
             "Alaa El-Samouly (Samouly, sam0uly) is an Egyptian software engineer at Charm building Go terminal interfaces, CLI tools (Twig, mural, Spin, bubbleMonitor, Mditor), NixOS setups, and web apps with Nuxt, Vue, and Elm."
+
+        defaultFavicon =
+            "/favicon.ico"
+
+        twigFavicon =
+            "/images/twig-logo.png"
     in
     case route of
         BlogIndex ->
@@ -170,6 +185,7 @@ metaForRoute route blogModel componentsModel =
             , ogType = "website"
             , ogImage = siteOrigin ++ "/og/blog.jpg"
             , ogImageAlt = "Writing by Alaa El-Samouly (Samouly) on Go, Linux, NixOS, and software engineering."
+            , favicon = defaultFavicon
             }
 
         BlogPost slug ->
@@ -186,6 +202,7 @@ metaForRoute route blogModel componentsModel =
                     , ogType = "article"
                     , ogImage = siteOrigin ++ "/og/blog-" ++ Slug.toString post.slug ++ ".jpg"
                     , ogImageAlt = post.title ++ " by Alaa El-Samouly (Samouly)."
+                    , favicon = defaultFavicon
                     }
 
                 Nothing ->
@@ -195,6 +212,7 @@ metaForRoute route blogModel componentsModel =
                     , ogType = "website"
                     , ogImage = siteOrigin ++ "/og-image.jpg"
                     , ogImageAlt = "Portfolio of Alaa El-Samouly (Samouly), software engineer at Charm."
+                    , favicon = defaultFavicon
                     }
 
         ComponentsIndex ->
@@ -204,6 +222,7 @@ metaForRoute route blogModel componentsModel =
             , ogType = "website"
             , ogImage = siteOrigin ++ "/og-image.jpg"
             , ogImageAlt = "UI Components by Alaa El-Samouly (Samouly) for Vue, React, and Elm."
+            , favicon = defaultFavicon
             }
 
         ComponentDetail slug ->
@@ -215,6 +234,7 @@ metaForRoute route blogModel componentsModel =
                     , ogType = "article"
                     , ogImage = siteOrigin ++ "/og-image.jpg"
                     , ogImageAlt = item.title ++ " component for Vue, React, and Elm."
+                    , favicon = defaultFavicon
                     }
 
                 Nothing ->
@@ -224,6 +244,48 @@ metaForRoute route blogModel componentsModel =
                     , ogType = "website"
                     , ogImage = siteOrigin ++ "/og-image.jpg"
                     , ogImageAlt = "Component not found."
+                    , favicon = defaultFavicon
+                    }
+
+        TwigLanding ->
+            { title = "twig | Live Terminal Diff Viewer · Samouly"
+            , description = "A live terminal diff viewer for working trees bigger than your screen. Watches while you edit, pages million-line diffs, and stages line-by-line in a single static Go binary."
+            , canonical = canonical
+            , ogType = "website"
+            , ogImage = siteOrigin ++ "/og/twig.jpg"
+            , ogImageAlt = "twig, a live terminal diff viewer written in Go by Alaa El-Samouly."
+            , favicon = twigFavicon
+            }
+
+        TwigDocs maybeSlug ->
+            let
+                docSlug =
+                    twigDocSlug maybeSlug
+            in
+            case Twig.findBySlug docSlug twigModel of
+                Just doc ->
+                    { title = doc.title ++ " | twig docs · Samouly"
+                    , description =
+                        if String.isEmpty doc.description then
+                            doc.lead
+
+                        else
+                            doc.description
+                    , canonical = canonical
+                    , ogType = "article"
+                    , ogImage = siteOrigin ++ "/og/twig.jpg"
+                    , ogImageAlt = doc.title ++ " — twig documentation."
+                    , favicon = twigFavicon
+                    }
+
+                Nothing ->
+                    { title = "twig docs | Samouly"
+                    , description = "Documentation for twig, a live terminal diff viewer written in Go."
+                    , canonical = canonical
+                    , ogType = "website"
+                    , ogImage = siteOrigin ++ "/og/twig.jpg"
+                    , ogImageAlt = "twig documentation by Alaa El-Samouly."
+                    , favicon = twigFavicon
                     }
 
         NotFound _ ->
@@ -233,6 +295,7 @@ metaForRoute route blogModel componentsModel =
             , ogType = "website"
             , ogImage = siteOrigin ++ "/og-image.jpg"
             , ogImageAlt = "404 Not Found on Samouly portfolio."
+            , favicon = defaultFavicon
             }
 
         _ ->
@@ -242,6 +305,7 @@ metaForRoute route blogModel componentsModel =
             , ogType = "website"
             , ogImage = siteOrigin ++ "/og-image.jpg"
             , ogImageAlt = "Portfolio of Alaa El-Samouly (Samouly), software engineer at Charm, featuring Bayer dither artwork and selected Go, Linux, and web projects."
+            , favicon = defaultFavicon
             }
 
 
@@ -252,12 +316,13 @@ defaultFlags =
     , prefersReducedMotion = False
     , blogPosts = []
     , components = []
+    , twigDocs = []
     }
 
 
 decodeFlags : Decoder Flags
 decodeFlags =
-    Decode.map5 Flags
+    Decode.map6 Flags
         (Decode.field "currentYear" Decode.string)
         (Decode.field "diveDepthMeters" Decode.string)
         (Decode.field "prefersReducedMotion" Decode.bool)
@@ -268,6 +333,11 @@ decodeFlags =
         )
         (Decode.oneOf
             [ Decode.field "components" Components.decodeList
+            , Decode.succeed []
+            ]
+        )
+        (Decode.oneOf
+            [ Decode.field "twigDocs" Twig.decodeDocs
             , Decode.succeed []
             ]
         )
@@ -319,6 +389,17 @@ init rawFlags url navKey =
         componentsModel =
             Components.init decodedFlags.prefersReducedMotion decodedFlags.components
 
+        twigModel =
+            Twig.init decodedFlags.twigDocs
+
+        initialTwigSlug =
+            case initialRoute of
+                TwigDocs maybeSlug ->
+                    twigDocSlug maybeSlug
+
+                _ ->
+                    ""
+
         initialRouteCmd =
             case initialRoute of
                 BlogPost slug ->
@@ -326,6 +407,9 @@ init rawFlags url navKey =
 
                 ComponentDetail slug ->
                     Cmd.map ComponentsMsg (Components.ensureLoaded slug componentsModel)
+
+                TwigDocs maybeSlug ->
+                    Cmd.map TwigMsg (Twig.ensureLoaded (twigDocSlug maybeSlug) twigModel)
 
                 _ ->
                     Cmd.none
@@ -335,6 +419,7 @@ init rawFlags url navKey =
       , route = initialRoute
       , pendingRoute = Nothing
       , lastPostSlug = initialSlug
+      , lastTwigDocSlug = initialTwigSlug
       , theme = Dark
       , motionPlaying = not decodedFlags.prefersReducedMotion
       , bayerMask = BayerMask.init decodedFlags.prefersReducedMotion
@@ -348,6 +433,7 @@ init rawFlags url navKey =
                     _ ->
                         False
                 )
+      , twigWing = TocWingMorph.init decodedFlags.prefersReducedMotion (isTwigDocsRoute initialRoute)
       , escapeWing = TocWingMorph.init decodedFlags.prefersReducedMotion (isNotFoundRoute initialRoute)
       , prWing = TocWingMorph.init decodedFlags.prefersReducedMotion False
       , prWingOpen = False
@@ -357,6 +443,7 @@ init rawFlags url navKey =
       , footerVisible = True
       , blog = blogModel
       , components = componentsModel
+      , twig = twigModel
       , notFound = NotFound.init
       , ogImages = OgImages.init decodedFlags.blogPosts
       , openWorkId = Nothing
@@ -369,7 +456,7 @@ init rawFlags url navKey =
         [ Cmd.map TopDitherMsg topCmd
         , Cmd.map GithubGraphMsg githubCmd
         , initialRouteCmd
-        , syncMeta (metaForRoute initialRoute blogModel componentsModel)
+        , syncMeta (metaForRoute initialRoute blogModel componentsModel twigModel)
         , hashJumpCmd
         ]
     )
@@ -395,6 +482,7 @@ subscriptions model =
         needsHighFps =
             BayerMask.isAnimating model.bayerMask
                 || TocWingMorph.isAnimating model.tocWing
+                || TocWingMorph.isAnimating model.twigWing
                 || TocWingMorph.isAnimating model.escapeWing
                 || TocWingMorph.isAnimating model.prWing
                 || (onHome && DitherTop.isAnimating model.ditherTop)
@@ -429,6 +517,23 @@ isNotFoundRoute route =
 
         _ ->
             False
+
+
+isTwigDocsRoute : Route -> Bool
+isTwigDocsRoute route =
+    case route of
+        TwigDocs _ ->
+            True
+
+        _ ->
+            False
+
+
+twigDocSlug : Maybe Slug -> String
+twigDocSlug maybeSlug =
+    maybeSlug
+        |> Maybe.map Slug.toString
+        |> Maybe.withDefault ""
 
 
 themeToString : Theme -> String
@@ -499,6 +604,49 @@ update msg model =
 
         ResetHeadingCopy ->
             ( { model | blog = Blog.clearCopiedHeading model.blog }
+            , Cmd.none
+            )
+
+        TwigMsg subMsg ->
+            let
+                ( nextTwig, effect ) =
+                    Twig.update subMsg model.twig
+
+                copyHeadingCmd =
+                    case effect.copyHeading of
+                        Just hid ->
+                            let
+                                fullPath =
+                                    Route.toPath model.route ++ "#" ++ HeadingId.toString hid
+                            in
+                            Cmd.batch
+                                [ Nav.replaceUrl model.navKey fullPath
+                                , copyToClipboard (siteOrigin ++ fullPath)
+                                , Process.sleep 1800 |> Task.perform (\_ -> ResetTwigHeadingCopy)
+                                ]
+
+                        Nothing ->
+                            Cmd.none
+
+                cmds =
+                    copyHeadingCmd
+                        :: List.filterMap identity
+                            [ Maybe.map (HeadingId.toString >> scrollToHeading) effect.scrollTo
+                            , Maybe.map copyToClipboard effect.copyText
+                            , Maybe.map (\_ -> Process.sleep 1800 |> Task.perform (\_ -> ResetTwigCodeCopy)) effect.copyText
+                            ]
+            in
+            ( { model | twig = nextTwig }
+            , Cmd.batch cmds
+            )
+
+        ResetTwigCodeCopy ->
+            ( { model | twig = Twig.clearCopiedCode model.twig }
+            , Cmd.none
+            )
+
+        ResetTwigHeadingCopy ->
+            ( { model | twig = Twig.clearCopiedHeading model.twig }
             , Cmd.none
             )
 
@@ -615,7 +763,10 @@ update msg model =
         ActiveHeadingChanged rawId ->
             case HeadingId.fromString rawId of
                 Just hid ->
-                    ( { model | blog = Blog.setActiveHeading hid model.blog }
+                    ( { model
+                        | blog = Blog.setActiveHeading hid model.blog
+                        , twig = Twig.setActiveHeading hid model.twig
+                      }
                     , Cmd.none
                     )
 
@@ -673,6 +824,14 @@ update msg model =
                         _ ->
                             model.lastPostSlug
 
+                nextLastTwigSlug =
+                    case nextRoute of
+                        TwigDocs maybeSlug ->
+                            twigDocSlug maybeSlug
+
+                        _ ->
+                            model.lastTwigDocSlug
+
                 shouldWingOpen =
                     case ( nextRoute, nextPending ) of
                         ( BlogPost _, Just Home ) ->
@@ -693,6 +852,19 @@ update msg model =
                 nextTocWing =
                     model.tocWing
                         |> TocWingMorph.setOpen model.flags.prefersReducedMotion shouldWingOpen
+                        |> TocWingMorph.tick dtMs
+
+                shouldTwigWingOpen =
+                    case ( nextRoute, nextPending ) of
+                        ( r, Nothing ) ->
+                            isTwigDocsRoute r
+
+                        ( _, Just pending ) ->
+                            isTwigDocsRoute pending
+
+                nextTwigWing =
+                    model.twigWing
+                        |> TocWingMorph.setOpen model.flags.prefersReducedMotion shouldTwigWingOpen
                         |> TocWingMorph.tick dtMs
 
                 shouldEscapeOpen =
@@ -758,8 +930,10 @@ update msg model =
                 , route = nextRoute
                 , pendingRoute = nextPending
                 , lastPostSlug = nextLastSlug
+                , lastTwigDocSlug = nextLastTwigSlug
                 , bayerMask = nextMask
                 , tocWing = nextTocWing
+                , twigWing = nextTwigWing
                 , escapeWing = nextEscapeWing
                 , prWing = nextPrWing
                 , prWingOpen = shouldPrOpen
@@ -926,6 +1100,12 @@ startNavigation shouldPush target model =
                     OgImagesRoute ->
                         "Opened Open Graph gallery."
 
+                    TwigLanding ->
+                        "Opened twig project overview."
+
+                    TwigDocs _ ->
+                        "Opened twig documentation."
+
                     NotFound _ ->
                         "404. Page not found."
 
@@ -937,7 +1117,7 @@ startNavigation shouldPush target model =
                     Cmd.none
 
             metaCmd =
-                syncMeta (metaForRoute target model.blog model.components)
+                syncMeta (metaForRoute target model.blog model.components model.twig)
 
             loadRouteCmd =
                 case target of
@@ -946,6 +1126,9 @@ startNavigation shouldPush target model =
 
                     ComponentDetail slug ->
                         Cmd.map ComponentsMsg (Components.ensureLoaded slug model.components)
+
+                    TwigDocs maybeSlug ->
+                        Cmd.map TwigMsg (Twig.ensureLoaded (twigDocSlug maybeSlug) model.twig)
 
                     _ ->
                         Cmd.none
@@ -963,6 +1146,9 @@ startNavigation shouldPush target model =
 
             nextWing =
                 TocWingMorph.setOpen model.flags.prefersReducedMotion targetIsPost model.tocWing
+
+            nextTwigWing =
+                TocWingMorph.setOpen model.flags.prefersReducedMotion (isTwigDocsRoute target) model.twigWing
 
             nextEscapeWing =
                 TocWingMorph.setOpen model.flags.prefersReducedMotion (isNotFoundRoute target) model.escapeWing
@@ -994,8 +1180,16 @@ startNavigation shouldPush target model =
 
                         _ ->
                             model.lastPostSlug
+                , lastTwigDocSlug =
+                    case target of
+                        TwigDocs maybeSlug ->
+                            twigDocSlug maybeSlug
+
+                        _ ->
+                            model.lastTwigDocSlug
                 , bayerMask = nextMask
                 , tocWing = nextWing
+                , twigWing = nextTwigWing
                 , escapeWing = nextEscapeWing
                 , prWing = nextPrWing
                 , prWingOpen = nextPrOpen
@@ -1009,6 +1203,7 @@ startNavigation shouldPush target model =
                 | pendingRoute = Just target
                 , bayerMask = nextMask
                 , tocWing = nextWing
+                , twigWing = nextTwigWing
                 , escapeWing = nextEscapeWing
                 , prWing = nextPrWing
                 , prWingOpen = nextPrOpen
@@ -1137,6 +1332,61 @@ viewMobileTocOverlayLazy theme bayerMask blog slug =
         slug
 
 
+makeTwigConfig : Theme -> Bool -> String -> Twig.ViewConfig Msg
+makeTwigConfig theme motionPlaying currentYear =
+    { toMsg = TwigMsg
+    , onBackHome = Navigate Home
+    , onOpenTwigLanding = Navigate TwigLanding
+    , onOpenDoc =
+        \rawSlug ->
+            if String.isEmpty rawSlug then
+                Navigate (TwigDocs Nothing)
+
+            else
+                Navigate (TwigDocs (Slug.fromString rawSlug))
+    , onToggleTheme = ToggleTheme
+    , onToggleMotion = ToggleMotion
+    , theme = theme
+    , motionPlaying = motionPlaying
+    , currentYear = currentYear
+    }
+
+
+viewTwigLandingLazy : Theme -> Bool -> String -> Twig.Model -> Html Msg
+viewTwigLandingLazy theme motionPlaying currentYear twigModel =
+    Twig.viewLanding (makeTwigConfig theme motionPlaying currentYear) twigModel
+
+
+viewTwigDocLazy : Theme -> Bool -> String -> Twig.Model -> String -> Html Msg
+viewTwigDocLazy theme motionPlaying currentYear twigModel docSlug =
+    Twig.viewDocPage (makeTwigConfig theme motionPlaying currentYear) twigModel docSlug
+
+
+viewDesktopTwigWingLazy : Bool -> Float -> Theme -> BayerMask.Model -> Twig.Model -> String -> Html Msg
+viewDesktopTwigWingLazy wingMoving morphProgress theme bayerMask twigModel docSlug =
+    Twig.viewDesktopDocsWing
+        (makeTwigConfig theme True "")
+        morphProgress
+        (BayerMask.sheetTintColorStyle theme bayerMask)
+        (if wingMoving then
+            text ""
+
+         else
+            Lazy.lazy2 BayerMask.viewOverlay theme bayerMask
+        )
+        twigModel
+        docSlug
+
+
+viewMobileTwigOverlayLazy : Theme -> BayerMask.Model -> Twig.Model -> String -> Html Msg
+viewMobileTwigOverlayLazy theme bayerMask twigModel docSlug =
+    Twig.viewMobileDocsOverlay
+        (makeTwigConfig theme True "")
+        (BayerMask.sheetTintColorStyle theme bayerMask)
+        twigModel
+        docSlug
+
+
 viewDesktopPrWingLazy : Bool -> Float -> Theme -> BayerMask.Model -> GithubGraph.Model -> Html Msg
 viewDesktopPrWingLazy wingMoving morphProgress theme bayerMask graphModel =
     GithubGraph.viewDesktopPrWing
@@ -1247,6 +1497,17 @@ view model =
             OgImagesRoute ->
                 "Open Graph Studio | Samouly"
 
+            TwigLanding ->
+                "twig | Live Terminal Diff Viewer · Samouly"
+
+            TwigDocs maybeSlug ->
+                case Twig.findBySlug (twigDocSlug maybeSlug) model.twig of
+                    Just doc ->
+                        doc.title ++ " | twig docs · Samouly"
+
+                    Nothing ->
+                        "twig docs | Samouly"
+
             NotFound _ ->
                 "404 Not Found | Samouly"
     , body =
@@ -1289,6 +1550,19 @@ viewSheetBody model =
                                 model.lastPostSlug
                   in
                   Lazy.lazy6 viewDesktopTocWingLazy (TocWingMorph.isAnimating model.tocWing) (TocWingMorph.progress model.tocWing) model.theme model.bayerMask model.blog wingSlug
+                , let
+                    twigWingSlug =
+                        case ( model.route, model.pendingRoute ) of
+                            ( TwigDocs maybeSlug, _ ) ->
+                                twigDocSlug maybeSlug
+
+                            ( _, Just (TwigDocs maybeSlug) ) ->
+                                twigDocSlug maybeSlug
+
+                            _ ->
+                                model.lastTwigDocSlug
+                  in
+                  Lazy.lazy6 viewDesktopTwigWingLazy (TocWingMorph.isAnimating model.twigWing) (TocWingMorph.progress model.twigWing) model.theme model.bayerMask model.twig twigWingSlug
                 , Lazy.lazy5 viewDesktopEscapeWingLazy (TocWingMorph.isAnimating model.escapeWing) (TocWingMorph.progress model.escapeWing) model.theme model.motionPlaying model.bayerMask
                 , Lazy.lazy5 viewDesktopPrWingLazy (TocWingMorph.isAnimating model.prWing) (TocWingMorph.progress model.prWing) model.theme model.bayerMask model.githubGraph
                 , div
@@ -1339,6 +1613,12 @@ viewSheetBody model =
                                 OgImagesRoute ->
                                     Lazy.lazy5 viewOgImagesLazy model.theme model.motionPlaying model.flags.currentYear model.blog.posts model.ogImages
 
+                                TwigLanding ->
+                                    Lazy.lazy4 viewTwigLandingLazy model.theme model.motionPlaying model.flags.currentYear model.twig
+
+                                TwigDocs maybeSlug ->
+                                    Lazy.lazy5 viewTwigDocLazy model.theme model.motionPlaying model.flags.currentYear model.twig (twigDocSlug maybeSlug)
+
                                 NotFound requestedPath ->
                                     NotFound.view
                                         (makeNotFoundConfig model.theme model.motionPlaying model.flags.currentYear)
@@ -1350,6 +1630,9 @@ viewSheetBody model =
                     , case model.route of
                         BlogPost slug ->
                             Lazy.lazy4 viewMobileTocOverlayLazy model.theme model.bayerMask model.blog slug
+
+                        TwigDocs maybeSlug ->
+                            Lazy.lazy4 viewMobileTwigOverlayLazy model.theme model.bayerMask model.twig (twigDocSlug maybeSlug)
 
                         Home ->
                             Lazy.lazy4 viewMobilePrOverlayLazy model.prWingOpen model.theme model.bayerMask model.githubGraph
@@ -1588,6 +1871,7 @@ viewWork openWorkId hoveredWork =
         , WorkSection.view
             { onToggle = ToggleWorkDrawer
             , onHover = HoverWorkDrawer
+            , onNavigate = Navigate
             }
             openWorkId
             hoveredWork

@@ -238,8 +238,8 @@ squircleCorner cx cy rx ry quadrant =
         List.map stepPoint (List.range 1 cornerSteps)
 
 
-wingClipPath : Float -> Maybe String
-wingClipPath rawProgress =
+leftWingClipPathWith : Float -> Float -> Float -> Maybe String
+leftWingClipPathWith width height rawProgress =
     let
         e =
             clamp 0.0 1.08 rawProgress
@@ -250,16 +250,16 @@ wingClipPath rawProgress =
     else
         let
             w =
-                wingWidth * e
+                width * e
 
             h =
-                8.0 + (wingHeight - 8.0) * e
+                8.0 + (height - 8.0) * e
 
             leftInset =
-                max 0.0 (wingWidth - w)
+                max 0.0 (width - w)
 
             vertInset =
-                max 0.0 ((wingHeight - h) / 2.0)
+                max 0.0 ((height - h) / 2.0)
 
             r =
                 min radiusMax (min (w * 0.5) (h * 0.45))
@@ -279,8 +279,13 @@ wingClipPath rawProgress =
             )
 
 
-wingPath : Float -> String
-wingPath rawProgress =
+wingClipPath : Float -> Maybe String
+wingClipPath =
+    leftWingClipPathWith wingWidth wingHeight
+
+
+leftWingPathWith : Float -> Float -> Float -> String
+leftWingPathWith width height rawProgress =
     let
         e =
             clamp 0.0 1.08 rawProgress
@@ -291,13 +296,13 @@ wingPath rawProgress =
     else
         let
             w =
-                wingWidth * e
+                width * e
 
             h =
-                wingHeight * e
+                height * e
 
             cy =
-                filletMax + wingHeight / 2.0
+                filletMax + height / 2.0
 
             topY =
                 cy - h / 2.0
@@ -306,7 +311,7 @@ wingPath rawProgress =
                 cy + h / 2.0
 
             seamX =
-                wingWidth
+                width
 
             leftX =
                 seamX - w
@@ -354,6 +359,11 @@ wingPath rawProgress =
                        ]
         in
         String.join " " segments
+
+
+wingPath : Float -> String
+wingPath =
+    leftWingPathWith wingWidth wingHeight
 
 
 rightWingWidth : Float

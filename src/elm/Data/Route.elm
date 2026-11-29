@@ -9,6 +9,8 @@ type Route
     | BlogPost Slug
     | ComponentsIndex
     | ComponentDetail Slug
+    | TwigLanding
+    | TwigDocs (Maybe Slug)
     | OgImagesRoute
     | NotFound String
 
@@ -62,6 +64,20 @@ fromPath raw =
             Nothing ->
                 ComponentsIndex
 
+    else if cleaned == "twig" then
+        TwigLanding
+
+    else if cleaned == "twig/docs" then
+        TwigDocs Nothing
+
+    else if String.startsWith "twig/docs/" cleaned then
+        case Slug.fromString (String.dropLeft 10 cleaned) of
+            Just slug ->
+                TwigDocs (Just slug)
+
+            Nothing ->
+                TwigDocs Nothing
+
     else
         NotFound ("/" ++ cleaned)
 
@@ -83,6 +99,15 @@ toPath route =
 
         ComponentDetail slug ->
             "/components/" ++ Slug.toString slug
+
+        TwigLanding ->
+            "/twig"
+
+        TwigDocs Nothing ->
+            "/twig/docs"
+
+        TwigDocs (Just slug) ->
+            "/twig/docs/" ++ Slug.toString slug
 
         OgImagesRoute ->
             "/og-images"

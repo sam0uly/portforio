@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { buildBlogPosts } from './scripts/buildBlogPosts.mjs';
 import { buildComponents } from './scripts/buildComponents.mjs';
+import { buildTwigDocs } from './scripts/buildTwigDocs.mjs';
 import { generateSeoFiles, loadRawBlogPosts } from './scripts/generateSeo.mjs';
 
 interface RouteMeta {
@@ -15,6 +16,7 @@ interface RouteMeta {
   readonly ogType: 'website' | 'article';
   readonly ogImage: string;
   readonly ogImageAlt: string;
+  readonly favicon?: string;
 }
 
 function elmPlugin(): Plugin {
@@ -189,6 +191,12 @@ function buildRouteHtml(template: string, meta: RouteMeta): string {
     replaceMeta('name', 'twitter:image:alt', meta.ogImageAlt),
   ]) {
     html = step(html);
+  }
+  if (meta.favicon) {
+    html = html.replace(
+      /(<link\b[^>]*\brel="(?:icon|apple-touch-icon)"[^>]*\bhref=")[^"]*("[^>]*>)/gi,
+      `$1${esc(meta.favicon)}$2`
+    );
   }
   return html;
 }
@@ -369,6 +377,118 @@ function componentsPlugin(): Plugin {
   };
 }
 
+function twigDocsPlugin(): Plugin {
+  const virtualId = 'virtual:twig-docs';
+  const resolvedVirtualId = `\0${virtualId}`;
+  const docsDir = resolve(process.cwd(), 'content/twig/docs');
+  let cached: Awaited<ReturnType<typeof buildTwigDocs>> | null = null;
+
+  const getDocs = async () => {
+    if (!cached) {
+      cached = await buildTwigDocs(docsDir);
+    }
+    return cached;
+  };
+
+  return {
+    name: 'vite-plugin-twig-docs',
+    buildStart() {
+      cached = null;
+    },
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const match = req.url?.match(/^\/twig-data\/([a-zA-Z0-9_-]+)\.json(?:\?.*)?$/);
+        if (!match) {
+          next();
+          return;
+        }
+        const key = match[1];
+        const docs = await getDocs();
+        const doc = docs.find((d) => d.dataKey === key);
+        if (!doc) {
+          res.statusCode = 404;
+          res.end('Not found');
+          return;
+        }
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify(doc.blocks));
+      });
+    },
+    resolveId(id) {
+      if (id === virtualId) return resolvedVirtualId;
+      return null;
+    },
+    async load(id) {
+      if (id !== resolvedVirtualId) return null;
+      const docs = await getDocs();
+      const metadataOnly = docs.map(({ blocks: _blocks, ...meta }) => ({ ...meta, blocks: [] }));
+      return `export default ${JSON.stringify(metadataOnly)};`;
+    },
+    async closeBundle() {
+      const distDir = resolve(process.cwd(), 'dist');
+      const dataDir = join(distDir, 'twig-data');
+      mkdirSync(dataDir, { recursive: true });
+      const docs = await getDocs();
+      for (const doc of docs) {
+        writeFileSync(join(dataDir, `${doc.dataKey}.json`), JSON.stringify(doc.blocks), 'utf8');
+      }
+
+      const indexFile = join(distDir, 'index.html');
+      if (!existsSync(indexFile)) return;
+      const template = readFileSync(indexFile, 'utf8');
+      const SITE_ORIGIN = 'https://portforio.samouly.fun';
+
+      const twigOutDir = join(distDir, 'twig');
+      mkdirSync(twigOutDir, { recursive: true });
+      writeFileSync(
+        join(twigOutDir, 'index.html'),
+        buildRouteHtml(template, {
+          title: 'twig | Live Terminal Diff Viewer · Samouly',
+          description:
+            'A live terminal diff viewer for working trees bigger than your screen. Watches while you edit, pages million-line diffs, and stages line-by-line in a single static Go binary.',
+          canonicalUrl: `${SITE_ORIGIN}/twig`,
+          ogType: 'website',
+          ogImage: `${SITE_ORIGIN}/og/twig.jpg`,
+          ogImageAlt: 'twig, a live terminal diff viewer written in Go by Alaa El-Samouly.',
+          favicon: '/images/twig-logo.png',
+        }),
+        'utf8'
+      );
+
+      const docsOutDir = join(twigOutDir, 'docs');
+      mkdirSync(docsOutDir, { recursive: true });
+      for (const doc of docs) {
+        const isIndex = doc.slug === '';
+        const targetDir = isIndex ? docsOutDir : join(docsOutDir, doc.slug);
+        mkdirSync(targetDir, { recursive: true });
+        writeFileSync(
+          join(targetDir, 'index.html'),
+          buildRouteHtml(template, {
+            title: `${doc.title} | twig docs · Samouly`,
+            description: doc.description || doc.lead || `${doc.title} — twig documentation.`,
+            canonicalUrl: isIndex ? `${SITE_ORIGIN}/twig/docs` : `${SITE_ORIGIN}/twig/docs/${doc.slug}`,
+            ogType: 'article',
+            ogImage: `${SITE_ORIGIN}/og/twig.jpg`,
+            ogImageAlt: `${doc.title} — twig documentation by Alaa El-Samouly.`,
+            favicon: '/images/twig-logo.png',
+          }),
+          'utf8'
+        );
+      }
+    },
+    handleHotUpdate({ file, server }) {
+      if (file.startsWith(docsDir) && file.endsWith('.md')) {
+        cached = null;
+        const mod = server.moduleGraph.getModuleById(resolvedVirtualId);
+        if (mod) server.moduleGraph.invalidateModule(mod);
+        server.ws.send({ type: 'full-reload' });
+        return [];
+      }
+      return undefined;
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [tailwindcss(), elmPlugin(), blogPostsPlugin(), componentsPlugin(), spaFallbackPlugin()],
+  plugins: [tailwindcss(), elmPlugin(), blogPostsPlugin(), componentsPlugin(), twigDocsPlugin(), spaFallbackPlugin()],
 });

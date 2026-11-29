@@ -18,7 +18,7 @@ interface TocAnimState {
 }
 
 const WHEEL_EXEMPT_SELECTOR =
-  '#desktop-pr-wing, #desktop-toc-wing, #mobile-pr-overlay, #mobile-toc-nav, [data-local-scroll]';
+  '#desktop-pr-wing, #desktop-toc-wing, #desktop-twig-wing, #mobile-pr-overlay, #mobile-toc-nav, #mobile-twig-overlay, #mobile-twig-nav, [data-local-scroll]';
 const STOP_KEYS = new Set([' ', 'PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End']);
 
 export function createScrollController(
@@ -126,8 +126,11 @@ export function createScrollController(
   };
 
   document.addEventListener('click', (e: MouseEvent) => {
-    if (e.target instanceof Element && e.target.closest('#mobile-toc-toggle')) {
+    if (!(e.target instanceof Element)) return;
+    if (e.target.closest('#mobile-toc-toggle')) {
       requestAnimationFrame(() => centerTocNav('mobile-toc-nav', lastActive, true));
+    } else if (e.target.closest('#mobile-twig-toggle')) {
+      requestAnimationFrame(() => centerTocNav('mobile-twig-nav', lastActive, true));
     }
   });
 
@@ -162,6 +165,8 @@ export function createScrollController(
       ports.activeHeadingChanged.send(id);
       centerTocNav('desktop-toc-nav', id, true);
       centerTocNav('mobile-toc-nav', id, true);
+      centerTocNav('desktop-twig-nav', id, true);
+      centerTocNav('mobile-twig-nav', id, true);
     }
   };
 
@@ -198,7 +203,9 @@ export function createScrollController(
 
   const measure = (): void => {
     maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-    hasMobileToc = window.innerWidth < 1280 && Boolean(document.getElementById('mobile-toc-toggle'));
+    hasMobileToc =
+      window.innerWidth < 1280 &&
+      Boolean(document.getElementById('mobile-toc-toggle') || document.getElementById('mobile-twig-toggle'));
     measureHeadings();
 
     if (maxScroll <= 2) {

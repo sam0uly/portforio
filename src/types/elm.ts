@@ -9,6 +9,7 @@ export interface SeoMeta {
   readonly ogType: 'website' | 'article';
   readonly ogImage: string;
   readonly ogImageAlt: string;
+  readonly favicon: string;
 }
 
 export interface BlogTocItemPayload {
@@ -54,12 +55,28 @@ export interface ComponentEntryPayload {
   readonly frameworks: readonly ComponentFrameworkPayload[];
 }
 
+export interface TwigDocPayload {
+  readonly slug: string;
+  readonly dataKey: string;
+  readonly title: string;
+  readonly section: string;
+  readonly order: number;
+  readonly sha: string;
+  readonly accent: string;
+  readonly lead: string;
+  readonly description: string;
+  readonly art: string;
+  readonly toc: readonly BlogTocItemPayload[];
+  readonly blocks: readonly unknown[];
+}
+
 export interface ElmFlags {
   readonly currentYear: string;
   readonly diveDepthMeters: string;
   readonly prefersReducedMotion: boolean;
   readonly blogPosts: readonly BlogPostPayload[];
   readonly components: readonly ComponentEntryPayload[];
+  readonly twigDocs: readonly TwigDocPayload[];
 }
 
 export interface OutPort<T> {

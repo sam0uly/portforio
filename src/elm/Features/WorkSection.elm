@@ -1,5 +1,6 @@
 module Features.WorkSection exposing (HoverRect, view)
 
+import Data.Route as Route exposing (Route)
 import Html exposing (Html, a, button, div, li, p, span, text, ul)
 import Html.Attributes as Attr
 import Html.Events as Events
@@ -26,6 +27,7 @@ type alias WorkProject =
     , stack : List String
     , accent : Accent
     , url : String
+    , pageLink : Maybe { label : String, route : Route }
     }
 
 
@@ -54,6 +56,7 @@ projects =
       , stack = [ "Go", "Bubble Tea", "Git" ]
       , accent = AccentNote
       , url = "https://github.com/sam0uly/twig"
+      , pageLink = Just { label = "Project & Docs", route = Route.TwigLanding }
       }
     , { id = "mural"
       , name = "mural"
@@ -69,6 +72,7 @@ projects =
       , stack = [ "Go", "Wayland", "Bubble Tea" ]
       , accent = AccentTip
       , url = "https://github.com/sam0uly/mural"
+      , pageLink = Nothing
       }
     , { id = "spin"
       , name = "Spin"
@@ -84,6 +88,7 @@ projects =
       , stack = [ "Go", "CLI", "Templates" ]
       , accent = AccentWarn
       , url = "https://spincli.pages.dev"
+      , pageLink = Nothing
       }
     , { id = "bubblemonitor"
       , name = "bubbleMonitor"
@@ -99,6 +104,7 @@ projects =
       , stack = [ "Go", "Bubble Tea", "Lip Gloss" ]
       , accent = AccentNote
       , url = "https://github.com/sam0uly/bubbleMonitor"
+      , pageLink = Nothing
       }
     , { id = "mditor"
       , name = "Mditor"
@@ -114,6 +120,7 @@ projects =
       , stack = [ "Go", "Glamour", "Bubble Tea" ]
       , accent = AccentTip
       , url = "https://github.com/sam0uly/mditor"
+      , pageLink = Nothing
       }
     , { id = "hyprluna"
       , name = "HyprLuna"
@@ -129,6 +136,7 @@ projects =
       , stack = [ "Hyprland", "AGS", "Linux" ]
       , accent = AccentNote
       , url = "https://github.com/Lunaris-Project/HyprLuna"
+      , pageLink = Nothing
       }
     , { id = "samouly-flake"
       , name = "Samouly\u{00A0}Flake"
@@ -144,6 +152,7 @@ projects =
       , stack = [ "Nix", "NixOS", "Niri" ]
       , accent = AccentWarn
       , url = "https://github.com/sam0uly/samouly-flake"
+      , pageLink = Nothing
       }
     , { id = "samoulyvim"
       , name = "SamoulyVim"
@@ -159,6 +168,7 @@ projects =
       , stack = [ "Lua", "Neovim", "LSP" ]
       , accent = AccentTab
       , url = "https://github.com/sam0uly/SamoulyVim"
+      , pageLink = Nothing
       }
     ]
 
@@ -192,9 +202,29 @@ hoverRectDecoder itemId isOpen onHover =
         (Decode.at [ "currentTarget", "offsetHeight" ] Decode.float)
 
 
+onInternalLinkClick : msg -> Html.Attribute msg
+onInternalLinkClick msg =
+    Events.preventDefaultOn "click"
+        (Decode.map4
+            (\ctrl meta shift alt ->
+                if ctrl || meta || shift || alt then
+                    Decode.fail "modifier click"
+
+                else
+                    Decode.succeed ( msg, True )
+            )
+            (Decode.field "ctrlKey" Decode.bool)
+            (Decode.field "metaKey" Decode.bool)
+            (Decode.field "shiftKey" Decode.bool)
+            (Decode.field "altKey" Decode.bool)
+            |> Decode.andThen identity
+        )
+
+
 view :
     { onToggle : String -> msg
     , onHover : Maybe HoverRect -> msg
+    , onNavigate : Route -> msg
     }
     -> Maybe String
     -> Maybe HoverRect
@@ -373,20 +403,43 @@ view handlers openId hoveredRect =
                                                 )
                                                 item.stack
                                             )
-                                        , a
-                                            [ Attr.href item.url
-                                            , Attr.target "_blank"
-                                            , Attr.rel "noopener noreferrer"
-                                            , Attr.tabindex
-                                                (if isOpen then
-                                                    0
+                                        , div [ Attr.class "flex flex-wrap items-center gap-3 shrink-0" ]
+                                            ((case item.pageLink of
+                                                Just link ->
+                                                    [ a
+                                                        [ Attr.href (Route.toPath link.route)
+                                                        , onInternalLinkClick (handlers.onNavigate link.route)
+                                                        , Attr.tabindex
+                                                            (if isOpen then
+                                                                0
 
-                                                 else
-                                                    -1
-                                                )
-                                            , Attr.class ("font-mono text-[11px] text-[var(--page-fg)] hover:underline underline-offset-4 shrink-0 rounded-xs " ++ focusRing)
-                                            ]
-                                            [ text (item.repo ++ " ↗") ]
+                                                             else
+                                                                -1
+                                                            )
+                                                        , Attr.class ("font-mono text-[11px] text-[var(--page-fg)] hover:underline underline-offset-4 shrink-0 rounded-xs " ++ focusRing)
+                                                        ]
+                                                        [ text (link.label ++ " →") ]
+                                                    ]
+
+                                                Nothing ->
+                                                    []
+                                             )
+                                                ++ [ a
+                                                        [ Attr.href item.url
+                                                        , Attr.target "_blank"
+                                                        , Attr.rel "noopener noreferrer"
+                                                        , Attr.tabindex
+                                                            (if isOpen then
+                                                                0
+
+                                                             else
+                                                                -1
+                                                            )
+                                                        , Attr.class ("font-mono text-[11px] text-[var(--page-fg)] hover:underline underline-offset-4 shrink-0 rounded-xs " ++ focusRing)
+                                                        ]
+                                                        [ text (item.repo ++ " ↗") ]
+                                                   ]
+                                            )
                                         ]
                                     ]
                                 ]
