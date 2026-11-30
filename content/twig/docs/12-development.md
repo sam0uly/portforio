@@ -20,7 +20,7 @@ Pure Go, zero cgo, a 12 MiB binary ceiling, and `Taskfile.yml` covering builds, 
 | --- | --- |
 | `cmd/` | Cobra + Fang CLI entry point, flags, `twig log`, `twig pager`, `twig notes`, non-TTY patch output. |
 | `internal/diff/` | Anchored linear-space Myers engine, hunk sliding, word-level diff, unified patch parser, and paged run-length plans. |
-| `internal/syntax/` | 32-bit-state incremental line scanner, packed `Index`, and the 64 language tables in `langs.go`. |
+| `internal/syntax/` | 64-bit-state incremental line scanner, packed `Index`, and the 68 language tables in `langs.go`. |
 | `internal/stage/` | Line, hunk, range, and file selection plus content reconstruction for staging and discard without patches. |
 | `internal/git/` | Git porcelain runner, byte-bounded blob/worktree caches, watch-target discovery, and `hash-object` / `update-index` writes. |
 | `internal/watch/` | Targeted non-recursive OS watchers (`inotify`, `kqueue`, IOCP `ReadDirectoryChangesW`) and debounce loop. |
@@ -93,7 +93,7 @@ Because highlighting is table-driven (see [syntax highlighting](./10-syntax-high
 Each table adds roughly **2 KB** of read-only string data and pays **zero start-up cost** because `Language` builds its lookup maps lazily via `sync.Once` on first encounter.
 
 > [!FYI] word-count guard
-> `syntax.Words()` totals reserved words across all 64 tables and is watched by a size test. Keep keyword, type, and constant lists focused on words a reader needs in a diff rather than pasting entire standard libraries.
+> `syntax.Words()` totals reserved words across all 68 tables and is watched by a size test. Keep keyword, type, and constant lists focused on words a reader needs in a diff rather than pasting entire standard libraries.
 
 ---
 
@@ -104,7 +104,7 @@ Chapters live as numbered Markdown files under `site/docs/` (`01-introduction.md
 Both `task site:dev` and `task site:build` compile `site/docs/*.md` via `site/_docs` into `site/dist/docs/`:
 
 - Saving any Markdown file during `task site:dev` triggers an automatic rebuild and live browser reload.
-- Fenced code blocks in docs are highlighted by twig's own `internal/syntax` package, the exact same 64-language scanner used in the terminal and [the live wasm workbench](landing://#demo).
+- Fenced code blocks in docs are highlighted by twig's own `internal/syntax` package, the exact same 68-language scanner used in the terminal and [the live wasm workbench](landing://#demo).
 
 ---
 
