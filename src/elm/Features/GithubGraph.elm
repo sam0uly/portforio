@@ -1279,147 +1279,70 @@ viewDesktopPrWing config morphProgress tintStyle overlayHtml model =
         stats =
             model.stats
 
-        e =
-            clamp 0.0 1.08 morphProgress
-
-        isVisible =
-            e > 0.002
-
-        isInteractive =
-            e > 0.7
-
-        contentAlpha =
-            clamp 0.0 1.0 ((e - 0.55) / 0.42)
-
-        slidePx =
-            (1.0 - contentAlpha) * -10.0
-
-        clipStyle =
-            case TocWingMorph.rightWingClipPath e of
-                Just clipVal ->
-                    [ Attr.style "clip-path" clipVal ]
-
-                Nothing ->
-                    []
-
-        pathD =
-            TocWingMorph.rightWingPath e
-
         filteredPrs =
             filterPullRequests model.prFilter stats.recentPrs
     in
-    if not isVisible then
-        text ""
-
-    else
-        div
-            ([ Attr.id "desktop-pr-wing"
-             , Attr.attribute "data-grainient-shield" "true"
-             , Attr.attribute "aria-label" "Recent pull requests"
-             , Attr.attribute "aria-hidden"
-                (if isInteractive then
-                    "false"
+    TocWingMorph.viewWing
+        { side = TocWingMorph.RightWing
+        , id = "desktop-pr-wing"
+        , innerId = "pr-wing-inner"
+        , ariaLabel = "Recent pull requests"
+        , morphProgress = morphProgress
+        , tintStyle = tintStyle
+        , overlayHtml = overlayHtml
+        }
+        [ div [ Attr.class "relative z-20 flex items-center justify-between gap-x-2 px-4 pt-3.5 pb-2 text-[var(--page-fg)]" ]
+            [ div [ Attr.class "inline-flex items-stretch h-[19px] font-mono text-[10px] tracking-[0.08em]" ]
+                [ span
+                    [ Attr.class "inline-flex items-center pl-2 pr-1.5 leading-none font-medium"
+                    , Attr.style "background-color" "var(--callout-note-bg)"
+                    , Attr.style "color" "var(--callout-note-fg)"
+                    ]
+                    [ text ("PRs · " ++ formatInt stats.prs) ]
+                , span
+                    [ Attr.class "inline-flex items-stretch"
+                    , Attr.style "color" "var(--callout-note-bg)"
+                    ]
+                    [ ditherTailSvg ]
+                ]
+            , button
+                [ Attr.type_ "button"
+                , Events.onClick config.onClose
+                , Attr.attribute "aria-label" "Close pull requests panel"
+                , Attr.class ("inline-flex items-center justify-center size-6 rounded-xs text-[var(--page-subtle)] hover:text-[var(--page-fg)] transition-colors duration-150 cursor-pointer " ++ focusRing)
+                ]
+                [ closeIcon ]
+            ]
+        , div [ Attr.class "relative z-20 px-4 pb-2" ]
+            [ viewSlidingTabs config.toMsg model.prFilter ]
+        , div [ Attr.class "relative flex-1 min-h-0 flex flex-col" ]
+            [ nav
+                [ Attr.class "scroll-clean relative z-0 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-5 pb-8 space-y-2.5"
+                , Attr.attribute "aria-label" "Recent pull requests list"
+                ]
+                (if List.isEmpty filteredPrs then
+                    [ div [ Attr.class "font-mono text-[11px] text-[var(--page-subtle)] py-4" ]
+                        [ text "No matching public PRs." ]
+                    ]
 
                  else
-                    "true"
+                    List.map viewPrCard filteredPrs
                 )
-             , Attr.class
-                ("hidden xl:flex flex-col absolute left-full top-1/2 -translate-y-1/2 h-[440px] w-[264px] z-[5] text-[var(--page-bg)] select-text "
-                    ++ (if isInteractive then
-                            "pointer-events-auto"
-
-                        else
-                            "pointer-events-none"
-                       )
-                )
-             ]
-                ++ tintStyle
-            )
-            [ svg
-                [ SvgAttr.viewBox "0 0 264 488"
-                , SvgAttr.class "pointer-events-none select-none absolute left-0 -top-6 w-[264px] h-[488px] overflow-visible z-0 [filter:drop-shadow(8px_10px_20px_var(--wing-shadow-color))]"
-                , Attr.style "opacity" (String.fromFloat (clamp 0.0 1.0 (e / 0.14)))
-                , Attr.attribute "aria-hidden" "true"
-                , Attr.attribute "focusable" "false"
-                ]
-                [ path
-                    [ SvgAttr.d pathD
-                    , SvgAttr.fill "currentColor"
-                    ]
-                    []
-                ]
-            , div
-                ([ Attr.id "pr-wing-inner"
-                 , Attr.class "relative z-10 isolate flex-1 min-h-0 flex flex-col pr-wing-squircle"
-                 , Attr.style "opacity" (String.fromFloat contentAlpha)
-                 , Attr.style "transform" ("translate3d(" ++ String.fromFloat slidePx ++ "px, 0, 0)")
-                 ]
-                    ++ clipStyle
-                )
-                [ div [ Attr.class "relative z-20 flex items-center justify-between gap-x-2 px-4 pt-3.5 pb-2" ]
-                    [ div [ Attr.class "inline-flex items-stretch h-[19px] font-mono text-[10px] tracking-[0.08em]" ]
-                        [ span
-                            [ Attr.class "inline-flex items-center pl-2 pr-1.5 leading-none font-medium"
-                            , Attr.style "background-color" "var(--callout-note-bg)"
-                            , Attr.style "color" "var(--callout-note-fg)"
-                            ]
-                            [ text ("PRs · " ++ formatInt stats.prs) ]
-                        , span
-                            [ Attr.class "inline-flex items-stretch"
-                            , Attr.style "color" "var(--callout-note-bg)"
-                            ]
-                            [ ditherTailSvg ]
-                        ]
-                    , button
-                        [ Attr.type_ "button"
-                        , Events.onClick config.onClose
-                        , Attr.attribute "aria-label" "Close pull requests panel"
-                        , Attr.class ("inline-flex items-center justify-center size-6 rounded-xs text-[var(--page-subtle)] hover:text-[var(--page-fg)] transition-colors duration-150 cursor-pointer " ++ focusRing)
-                        ]
-                        [ closeIcon ]
-                    ]
-                , div [ Attr.class "relative z-20 px-4 pb-2" ]
-                    [ viewSlidingTabs config.toMsg model.prFilter ]
-                , div [ Attr.class "relative flex-1 min-h-0 flex flex-col" ]
-                    [ nav
-                        [ Attr.class "scroll-clean relative z-0 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-6 space-y-2.5"
-                        , Attr.attribute "aria-label" "Recent pull requests list"
-                        ]
-                        (if List.isEmpty filteredPrs then
-                            [ div [ Attr.class "font-mono text-[11px] text-[var(--page-subtle)] py-4" ]
-                                [ text "No matching public PRs." ]
-                            ]
-
-                         else
-                            List.map viewPrCard filteredPrs
-                        )
-                    , div
-                        ([ Attr.attribute "aria-hidden" "true"
-                         , Attr.class "pointer-events-none select-none absolute inset-x-0 top-0 h-5 z-20 pblur"
-                         ]
-                            ++ tintStyle
-                        )
-                        [ Html.node "i" [] [], Html.node "i" [] [] ]
-                    , div
-                        ([ Attr.attribute "aria-hidden" "true"
-                         , Attr.class "pointer-events-none select-none absolute inset-x-0 bottom-0 h-6 z-20 pblur pblur-bottom"
-                         ]
-                            ++ tintStyle
-                        )
-                        [ Html.node "i" [] [], Html.node "i" [] [] ]
-                    ]
-                , div [ Attr.class "relative z-20 shrink-0 px-4 py-2.5 border-t border-[var(--page-line)]" ]
-                    [ a
-                        [ Attr.href ("https://github.com/pulls?q=is%3Apr+author%3A" ++ stats.username)
-                        , Attr.target "_blank"
-                        , Attr.rel "noopener noreferrer"
-                        , Attr.class ("inline-flex items-center gap-x-1 font-mono text-[11px] text-[var(--page-subtle)] hover:text-[var(--page-fg)] transition-colors duration-150 " ++ focusRing)
-                        ]
-                        [ text ("All " ++ formatInt stats.prs ++ " on GitHub ↗") ]
-                    ]
-                , overlayHtml
-                ]
+            , TocWingMorph.viewProgressiveBlur TocWingMorph.TopBlur "h-9" tintStyle
+            , TocWingMorph.viewProgressiveBlur TocWingMorph.BottomBlur "h-10" tintStyle
             ]
+        , div [ Attr.class "relative z-20 shrink-0 px-4 py-2.5 border-t border-[var(--page-line)] flex items-center justify-between gap-x-2" ]
+            [ a
+                [ Attr.href ("https://github.com/pulls?q=is%3Apr+author%3A" ++ stats.username)
+                , Attr.target "_blank"
+                , Attr.rel "noopener noreferrer"
+                , Attr.class ("inline-flex items-center gap-x-1 font-mono text-[11px] text-[var(--page-subtle)] hover:text-[var(--page-fg)] transition-colors duration-150 " ++ focusRing)
+                ]
+                [ text ("All " ++ formatInt stats.prs ++ " on GitHub ↗") ]
+            , span [ Attr.class "font-mono text-[10px] text-[var(--page-subtle)] tabular-nums" ]
+                [ text (String.fromInt (List.length filteredPrs) ++ " public") ]
+            ]
+        ]
 
 
 viewPrPanel : { toMsg : Msg -> msg } -> Model -> Html msg
@@ -1456,7 +1379,7 @@ viewPrPanel config model =
             [ viewSlidingTabs config.toMsg model.prFilter ]
         , div [ Attr.class "relative flex-1 min-h-0 flex flex-col" ]
             [ nav
-                [ Attr.class "scroll-clean relative z-0 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-6 space-y-2.5"
+                [ Attr.class "scroll-clean relative z-0 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-5 pb-8 space-y-2.5"
                 , Attr.attribute "aria-label" "Recent pull requests list"
                 ]
                 (if List.isEmpty filteredPrs then
@@ -1467,16 +1390,8 @@ viewPrPanel config model =
                  else
                     List.map viewPrCard filteredPrs
                 )
-            , div
-                [ Attr.attribute "aria-hidden" "true"
-                , Attr.class "pointer-events-none select-none absolute inset-x-0 top-0 h-5 z-20 pblur"
-                ]
-                [ Html.node "i" [] [], Html.node "i" [] [] ]
-            , div
-                [ Attr.attribute "aria-hidden" "true"
-                , Attr.class "pointer-events-none select-none absolute inset-x-0 bottom-0 h-6 z-20 pblur pblur-bottom"
-                ]
-                [ Html.node "i" [] [], Html.node "i" [] [] ]
+            , TocWingMorph.viewProgressiveBlur TocWingMorph.TopBlur "h-9" []
+            , TocWingMorph.viewProgressiveBlur TocWingMorph.BottomBlur "h-10" []
             ]
         , div [ Attr.class "relative z-20 shrink-0 px-4 py-2.5 border-t border-[var(--page-line)]" ]
             [ a
