@@ -964,152 +964,64 @@ viewDesktopTocWing config morphProgress tintStyle overlayHtml model maybeSlug =
         hasToc =
             maybePost |> Maybe.map (.toc >> List.isEmpty >> not) |> Maybe.withDefault False
 
-        e =
+        effectiveProgress =
             if hasToc then
-                clamp 0.0 1.08 morphProgress
+                morphProgress
 
             else
                 0.0
-
-        isVisible =
-            e > 0.002
-
-        isInteractive =
-            e > 0.7
-
-        contentAlpha =
-            clamp 0.0 1.0 ((e - 0.55) / 0.42)
-
-        slidePx =
-            (1.0 - contentAlpha) * 10.0
-
-        clipStyle =
-            case TocWingMorph.wingClipPath e of
-                Just clipVal ->
-                    [ Attr.style "clip-path" clipVal ]
-
-                Nothing ->
-                    []
-
-        pathD =
-            TocWingMorph.wingPath e
     in
-    if not isVisible then
-        Html.text ""
+    TocWingMorph.viewWing
+        { side = TocWingMorph.LeftWing
+        , id = "desktop-toc-wing"
+        , innerId = "toc-wing-inner"
+        , ariaLabel = "Table of contents"
+        , morphProgress = effectiveProgress
+        , tintStyle = tintStyle
+        , overlayHtml = overlayHtml
+        }
+        [ case maybePost of
+            Nothing ->
+                Html.text ""
 
-    else
-        div
-            ([ Attr.id "desktop-toc-wing"
-             , Attr.attribute "data-grainient-shield" "true"
-             , Attr.attribute "aria-label" "Table of contents"
-             , Attr.attribute "aria-hidden"
-                (if isInteractive then
-                    "false"
+            Just post ->
+                let
+                    activeId =
+                        case model.activeHeading of
+                            Just hid ->
+                                Just hid
 
-                 else
-                    "true"
-                )
-             , Attr.class
-                ("hidden xl:flex flex-col absolute right-full top-1/2 -translate-y-1/2 h-[24rem] w-[216px] z-[5] text-[var(--page-bg)] select-text "
-                    ++ (if isInteractive then
-                            "pointer-events-auto"
+                            Nothing ->
+                                post.toc |> List.head |> Maybe.map .id
 
-                        else
-                            "pointer-events-none"
-                       )
-                )
-             ]
-                ++ tintStyle
-            )
-            [ svg
-                [ SvgAttr.viewBox "0 0 216 432"
-                , SvgAttr.class "pointer-events-none select-none absolute left-0 -top-6 w-[216px] h-[432px] overflow-visible z-0 [filter:drop-shadow(-8px_10px_20px_var(--wing-shadow-color))]"
-                , Attr.style "opacity" (String.fromFloat (clamp 0.0 1.0 (e / 0.14)))
-                , Attr.attribute "aria-hidden" "true"
-                , Attr.attribute "focusable" "false"
-                ]
-                [ path
-                    [ SvgAttr.d pathD
-                    , SvgAttr.fill "currentColor"
-                    ]
-                    []
-                ]
-            , div
-                ([ Attr.id "toc-wing-inner"
-                 , Attr.class "relative z-10 isolate flex-1 min-h-0 flex flex-col toc-wing-squircle"
-                 , Attr.style "opacity" (String.fromFloat contentAlpha)
-                 , Attr.style "transform" ("translate3d(" ++ String.fromFloat slidePx ++ "px, 0, 0)")
-                 ]
-                    ++ clipStyle
-                )
-                [ case maybePost of
-                    Nothing ->
-                        Html.text ""
+                    total =
+                        List.length post.toc
 
-                    Just post ->
-                        let
-                            activeId =
-                                case model.activeHeading of
-                                    Just hid ->
-                                        Just hid
-
-                                    Nothing ->
-                                        post.toc |> List.head |> Maybe.map .id
-
-                            total =
-                                List.length post.toc
-
-                            activeIdx =
-                                post.toc
-                                    |> List.indexedMap Tuple.pair
-                                    |> List.filter (\( _, item ) -> Just item.id == activeId)
-                                    |> List.head
-                                    |> Maybe.map (Tuple.first >> (+) 1)
-                                    |> Maybe.withDefault 1
-                        in
-                        div [ Attr.class "flex-1 min-h-0 flex flex-col px-4 pt-4 pb-3 text-[var(--page-fg)]" ]
-                            [ div [ Attr.class "flex items-center justify-between gap-x-2 mb-1.5 shrink-0" ]
-                                [ span [ Attr.class "inline-flex items-stretch h-[18px] font-mono text-[9.5px] uppercase tracking-[0.14em]" ]
-                                    [ span
-                                        [ Attr.class "inline-flex items-center pl-1.5 pr-1 leading-none"
-                                        , Attr.style "background-color" "var(--tab-bg)"
-                                        , Attr.style "color" "var(--tab-fg)"
-                                        ]
-                                        [ text "TOC" ]
-                                    , span
-                                        [ Attr.class "inline-flex items-stretch"
-                                        , Attr.style "color" "var(--tab-bg)"
-                                        ]
-                                        [ ditherTailSvg ]
-                                    ]
-                                , span [ Attr.class "font-mono text-[10px] text-[var(--page-subtle)] tabular-nums" ]
-                                    [ text (String.fromInt activeIdx ++ "/" ++ String.fromInt total) ]
-                                ]
-                            , div [ Attr.class "relative flex-1 min-h-0" ]
-                                [ nav
-                                    [ Attr.id "desktop-toc-nav"
-                                    , Attr.class "relative z-0 h-full overflow-y-hidden py-9 space-y-0.5 pr-1"
-                                    ]
-                                    (List.map (viewWingTocItem config "dtoc" activeId) post.toc)
-                                , div
-                                    ([ Attr.class "pointer-events-none select-none absolute inset-x-0 top-0 h-9 z-20 pblur" ]
-                                        ++ tintStyle
-                                    )
-                                    [ Html.node "i" [] [], Html.node "i" [] [] ]
-                                , div
-                                    ([ Attr.class "pointer-events-none select-none absolute inset-x-0 bottom-0 h-9 z-20 pblur pblur-bottom" ]
-                                        ++ tintStyle
-                                    )
-                                    [ Html.node "i" [] [], Html.node "i" [] [] ]
-                                ]
+                    activeIdx =
+                        post.toc
+                            |> List.indexedMap Tuple.pair
+                            |> List.filter (\( _, item ) -> Just item.id == activeId)
+                            |> List.head
+                            |> Maybe.map (Tuple.first >> (+) 1)
+                            |> Maybe.withDefault 1
+                in
+                div [ Attr.class "flex-1 min-h-0 flex flex-col px-4 pt-4 pb-3 text-[var(--page-fg)]" ]
+                    [ div [ Attr.class "flex items-center justify-between gap-x-2 mb-1.5 shrink-0" ]
+                        [ viewDitherBadge "TOC" "var(--tab-bg)" "var(--tab-fg)"
+                        , span [ Attr.class "font-mono text-[10px] text-[var(--page-subtle)] tabular-nums" ]
+                            [ text (String.fromInt activeIdx ++ "/" ++ String.fromInt total) ]
+                        ]
+                    , div [ Attr.class "relative flex-1 min-h-0" ]
+                        [ nav
+                            [ Attr.id "desktop-toc-nav"
+                            , Attr.class "relative z-0 h-full overflow-y-hidden py-9 space-y-0.5 pr-1"
                             ]
-                , if e > 0.995 then
-                    overlayHtml
-
-                  else
-                    Html.text ""
-                ]
-            ]
+                            (List.map (viewWingTocItem config "dtoc" activeId) post.toc)
+                        , TocWingMorph.viewProgressiveBlur TocWingMorph.TopBlur "h-9" tintStyle
+                        , TocWingMorph.viewProgressiveBlur TocWingMorph.BottomBlur "h-9" tintStyle
+                        ]
+                    ]
+        ]
 
 
 viewWingTocItem : ViewConfig msg -> String -> Maybe HeadingId -> TocItem -> Html msg

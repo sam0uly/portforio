@@ -1,5 +1,7 @@
 module Effects.TocWingMorph exposing
-    ( Model
+    ( BlurEdge(..)
+    , Model
+    , WingSide(..)
     , init
     , isAnimating
     , progress
@@ -7,9 +9,26 @@ module Effects.TocWingMorph exposing
     , rightWingPath
     , setOpen
     , tick
+    , viewProgressiveBlur
+    , viewWing
     , wingClipPath
     , wingPath
     )
+
+import Html exposing (Html, div)
+import Html.Attributes as Attr
+import Svg exposing (path, svg)
+import Svg.Attributes as SvgAttr
+
+
+type WingSide
+    = LeftWing
+    | RightWing
+
+
+type BlurEdge
+    = TopBlur
+    | BottomBlur
 
 
 type alias Model =
@@ -492,3 +511,157 @@ rightWingPath rawProgress =
                        ]
         in
         String.join " " segments
+
+
+viewWing :
+    { side : WingSide
+    , id : String
+    , innerId : String
+    , ariaLabel : String
+    , morphProgress : Float
+    , tintStyle : List (Html.Attribute msg)
+    , overlayHtml : Html msg
+    }
+    -> List (Html msg)
+    -> Html msg
+viewWing config children =
+    let
+        e =
+            clamp 0.0 1.08 config.morphProgress
+
+        isVisible =
+            e > 0.002
+
+        isInteractive =
+            e > 0.7
+
+        contentAlpha =
+            clamp 0.0 1.0 ((e - 0.55) / 0.42)
+
+        isSettled =
+            contentAlpha >= 0.999 && e >= 0.98
+
+        geom =
+            case config.side of
+                LeftWing ->
+                    { sideClass = "right-full h-[24rem] w-[216px]"
+                    , svgViewBox = "0 0 216 432"
+                    , svgClass = "w-[216px] h-[432px] [filter:drop-shadow(-8px_10px_20px_var(--wing-shadow-color))]"
+                    , squircleClass = "toc-wing-squircle"
+                    , pathD = wingPath e
+                    , maybeClip = wingClipPath e
+                    , slideSign = 1.0
+                    }
+
+                RightWing ->
+                    { sideClass = "left-full h-[440px] w-[264px]"
+                    , svgViewBox = "0 0 264 488"
+                    , svgClass = "w-[264px] h-[488px] [filter:drop-shadow(8px_10px_20px_var(--wing-shadow-color))]"
+                    , squircleClass = "pr-wing-squircle"
+                    , pathD = rightWingPath e
+                    , maybeClip = rightWingClipPath e
+                    , slideSign = -1.0
+                    }
+
+        slidePx =
+            (1.0 - contentAlpha) * 10.0 * geom.slideSign
+
+        motionAttrs =
+            if isSettled then
+                []
+
+            else
+                [ Attr.style "opacity" (String.fromFloat contentAlpha)
+                , Attr.style "transform" ("translate3d(" ++ String.fromFloat slidePx ++ "px, 0, 0)")
+                ]
+                    ++ (case geom.maybeClip of
+                            Just clipVal ->
+                                [ Attr.style "clip-path" clipVal ]
+
+                            Nothing ->
+                                []
+                       )
+
+        innerIdAttr =
+            if String.isEmpty config.innerId then
+                []
+
+            else
+                [ Attr.id config.innerId ]
+    in
+    if not isVisible then
+        Html.text ""
+
+    else
+        div
+            ([ Attr.id config.id
+             , Attr.attribute "data-grainient-shield" "true"
+             , Attr.attribute "aria-label" config.ariaLabel
+             , Attr.attribute "aria-hidden"
+                (if isInteractive then
+                    "false"
+
+                 else
+                    "true"
+                )
+             , Attr.class
+                ("hidden xl:flex flex-col absolute inset-y-0 my-auto z-[5] text-[var(--page-bg)] select-text "
+                    ++ geom.sideClass
+                    ++ " "
+                    ++ (if isInteractive then
+                            "pointer-events-auto"
+
+                        else
+                            "pointer-events-none"
+                       )
+                )
+             ]
+                ++ config.tintStyle
+            )
+            [ svg
+                [ SvgAttr.viewBox geom.svgViewBox
+                , SvgAttr.class ("pointer-events-none select-none absolute left-0 -top-6 overflow-visible z-0 " ++ geom.svgClass)
+                , Attr.style "opacity" (String.fromFloat (clamp 0.0 1.0 (e / 0.14)))
+                , Attr.attribute "aria-hidden" "true"
+                , Attr.attribute "focusable" "false"
+                ]
+                [ path
+                    [ SvgAttr.d geom.pathD
+                    , SvgAttr.fill "currentColor"
+                    ]
+                    []
+                ]
+            , div
+                (innerIdAttr
+                    ++ [ Attr.class ("relative z-10 isolate flex-1 min-h-0 flex flex-col " ++ geom.squircleClass) ]
+                    ++ motionAttrs
+                )
+                (children
+                    ++ [ if e > 0.995 then
+                            config.overlayHtml
+
+                         else
+                            Html.text ""
+                       ]
+                )
+            ]
+
+
+viewProgressiveBlur : BlurEdge -> String -> List (Html.Attribute msg) -> Html msg
+viewProgressiveBlur edge heightClass tintStyle =
+    let
+        edgeClass =
+            case edge of
+                TopBlur ->
+                    "top-0 pblur"
+
+                BottomBlur ->
+                    "bottom-0 pblur pblur-bottom"
+    in
+    div
+        ([ Attr.attribute "aria-hidden" "true"
+         , Attr.class ("pointer-events-none select-none absolute inset-x-0 z-20 " ++ heightClass ++ " " ++ edgeClass)
+         ]
+            ++ tintStyle
+        )
+        [ Html.node "i" [] [], Html.node "i" [] [] ]

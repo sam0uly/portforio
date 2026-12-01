@@ -149,124 +149,59 @@ view config requestedPath model =
 
 viewDesktopEscapeWing : ViewConfig msg -> Float -> List (Html.Attribute msg) -> Html msg -> Html msg
 viewDesktopEscapeWing config morphProgress tintStyle overlayHtml =
-    let
-        e =
-            clamp 0.0 1.08 morphProgress
-
-        isVisible =
-            e > 0.002
-
-        isInteractive =
-            e > 0.7
-
-        contentAlpha =
-            clamp 0.0 1.0 ((e - 0.55) / 0.42)
-
-        slidePx =
-            (1.0 - contentAlpha) * 10.0
-
-        clipStyle =
-            case TocWingMorph.wingClipPath e of
-                Just clipVal ->
-                    [ Attr.style "clip-path" clipVal ]
-
-                Nothing ->
-                    []
-
-        pathD =
-            TocWingMorph.wingPath e
-    in
-    if not isVisible then
-        Html.text ""
-
-    else
-        div
-            ([ Attr.id "desktop-escape-wing"
-             , Attr.attribute "data-grainient-shield" "true"
-             , Attr.attribute "aria-label" "Quick navigation"
-             , Attr.attribute "aria-hidden"
-                (if isInteractive then
-                    "false"
-
-                 else
-                    "true"
-                )
-             , Attr.class
-                ("hidden xl:flex flex-col absolute right-full top-1/2 -translate-y-1/2 h-[24rem] w-[216px] z-[5] text-[var(--page-bg)] select-text "
-                    ++ (if isInteractive then
-                            "pointer-events-auto"
-
-                        else
-                            "pointer-events-none"
-                       )
-                )
-             ]
-                ++ tintStyle
-            )
-            [ svg
-                [ SvgAttr.viewBox "0 0 216 432"
-                , SvgAttr.class "pointer-events-none select-none absolute left-0 -top-6 w-[216px] h-[432px] overflow-visible z-0 [filter:drop-shadow(-8px_10px_20px_var(--wing-shadow-color))]"
-                , Attr.style "opacity" (String.fromFloat (clamp 0.0 1.0 (e / 0.14)))
-                , Attr.attribute "aria-hidden" "true"
-                , Attr.attribute "focusable" "false"
-                ]
-                [ path
-                    [ SvgAttr.d pathD
-                    , SvgAttr.fill "currentColor"
+    TocWingMorph.viewWing
+        { side = TocWingMorph.LeftWing
+        , id = "desktop-escape-wing"
+        , innerId = ""
+        , ariaLabel = "Quick navigation"
+        , morphProgress = morphProgress
+        , tintStyle = tintStyle
+        , overlayHtml = overlayHtml
+        }
+        [ div [ Attr.class "flex-1 min-h-0 flex flex-col justify-between p-5 text-[var(--page-fg)]" ]
+            [ div [ Attr.class "space-y-4" ]
+                [ div [ Attr.class "space-y-1" ]
+                    [ p [ Attr.class "font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--page-subtle)]" ]
+                        [ text "Escape hatch" ]
+                    , p [ Attr.class "text-xs text-[var(--page-muted)]" ]
+                        [ text "Jump to an open route." ]
                     ]
-                    []
-                ]
-            , div
-                ([ Attr.class "relative z-10 flex-1 min-h-0 flex flex-col justify-between p-5 text-[var(--page-fg)]"
-                 , Attr.style "opacity" (String.fromFloat contentAlpha)
-                 , Attr.style "transform" ("translateX(" ++ String.fromFloat slidePx ++ "px)")
-                 ]
-                    ++ clipStyle
-                )
-                [ div [ Attr.class "space-y-4" ]
-                    [ div [ Attr.class "space-y-1" ]
-                        [ p [ Attr.class "font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--page-subtle)]" ]
-                            [ text "Escape hatch" ]
-                        , p [ Attr.class "text-xs text-[var(--page-muted)]" ]
-                            [ text "Jump to an open route." ]
-                        ]
-                    , nav [ Attr.class "flex flex-col gap-1 font-mono text-xs" ]
-                        [ viewWingLink config "/" "Portfolio" Home
-                        , viewWingLink config "/blog" "Writing" BlogIndex
-                        ]
-                    ]
-                , div [ Attr.class "pt-3 border-t border-[var(--page-line)] flex items-center justify-between font-mono text-[11px]" ]
-                    [ button
-                        [ Attr.type_ "button"
-                        , Events.onClick config.onToggleTheme
-                        , Attr.class ("text-[var(--page-muted)] hover:text-[var(--page-fg)] transition-colors duration-150 cursor-pointer rounded-xs " ++ focusRing)
-                        ]
-                        [ text
-                            (case config.theme of
-                                Dark ->
-                                    "Light"
-
-                                Light ->
-                                    "Dark"
-                            )
-                        ]
-                    , button
-                        [ Attr.type_ "button"
-                        , Events.onClick config.onToggleMotion
-                        , Attr.class ("text-[var(--page-subtle)] hover:text-[var(--page-fg)] transition-colors duration-150 cursor-pointer rounded-xs " ++ focusRing)
-                        ]
-                        [ text
-                            (if config.motionPlaying then
-                                "Pause"
-
-                             else
-                                "Play"
-                            )
-                        ]
+                , nav [ Attr.class "flex flex-col gap-1 font-mono text-xs" ]
+                    [ viewWingLink config "/" "Portfolio" Home
+                    , viewWingLink config "/blog" "Writing" BlogIndex
                     ]
                 ]
-            , overlayHtml
+            , div [ Attr.class "pt-3 border-t border-[var(--page-line)] flex items-center justify-between font-mono text-[11px]" ]
+                [ button
+                    [ Attr.type_ "button"
+                    , Events.onClick config.onToggleTheme
+                    , Attr.class ("text-[var(--page-muted)] hover:text-[var(--page-fg)] transition-colors duration-150 cursor-pointer rounded-xs " ++ focusRing)
+                    ]
+                    [ text
+                        (case config.theme of
+                            Dark ->
+                                "Light"
+
+                            Light ->
+                                "Dark"
+                        )
+                    ]
+                , button
+                    [ Attr.type_ "button"
+                    , Events.onClick config.onToggleMotion
+                    , Attr.class ("text-[var(--page-subtle)] hover:text-[var(--page-fg)] transition-colors duration-150 cursor-pointer rounded-xs " ++ focusRing)
+                    ]
+                    [ text
+                        (if config.motionPlaying then
+                            "Pause"
+
+                         else
+                            "Play"
+                        )
+                    ]
+                ]
             ]
+        ]
 
 
 viewWingLink : ViewConfig msg -> String -> String -> Route -> Html msg
