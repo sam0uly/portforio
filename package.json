@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build && node scripts/generateOgImages.mjs",
     "generate:og": "node scripts/generateOgImages.mjs",
+    "refresh:github": "node scripts/fetchGithubStats.mjs",
     "preview": "vite preview",
     "check:elm": "elm make src/elm/Main.elm --optimize --output=/dev/null",
     "check:ts": "tsc --noEmit",
