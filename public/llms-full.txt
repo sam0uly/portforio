@@ -1690,6 +1690,1657 @@ Try it. Break it. Learn from it. Then decide for yourself. That's what I did any
 
 The best part? With Nix, you can always roll back.
 
+## Twig Documentation (Full Text)
+
+### welcome to twig
+
+- **URL**: https://portforio.samouly.fun/twig/docs
+- **Section**: getting started
+- **Summary**: A live diff viewer for working trees bigger than your screen.
+
+**twig** watches your repository while you edit and refreshes in ~150 ms. It pages diffs with millions of rows instead of stalling, stages, commits, and pushes in place, and keeps anchored review notes inline in the diff.
+
+It ships as one ~11 MB static Go binary (`CGO_ENABLED=0`): no `libgit2`, no external highlighters, and no grammar files. A clean tree or an empty commit log grows an interactive pixel bonsai instead of a blank pane.
+
+> **FYI — try twig in your browser**:
+> Test the cursor, search, split view, and staging keys in [the live wasm workbench](landing://#demo) before installing.
+
+## git does git
+
+twig leaves Git's object model and index semantics to the `git` binary on your `PATH`. Status, rename detection, `.gitignore` rules, attributes, and racy-index handling run through porcelain and plumbing (`git status --porcelain=v2`, `git cat-file`, `git hash-object`, `git update-index`).
+
+- **One status run**: `git status --porcelain=v2` returns index and `HEAD` blob IDs alongside worktree state. Diffs key on content IDs, so unchanged refreshes skip repainting.
+- **Blobless partial clones**: `git cat-file` fetches missing blobs on demand. A genuinely absent object degrades to one notice band instead of failing the view.
+- **No C dependencies**: calling `git` as a subprocess keeps the binary self-contained, cross-compilable across four operating systems, and insulated from `libgit2` drift.
+
+## why it stays fast
+
+`git` owns repository state; twig computes and renders diffs with its own engine.
+
+| workload | twig | the usual viewer |
+| --- | --- | --- |
+| a save | ~150 ms, watched, no repaint if nothing changed | manual refresh, or a full re-read |
+| 100,000-line file added | 4.7 ms, 14 allocations | seconds, hundreds of thousands |
+| 5,000-line rewrite | 12.6 ms (3.0 ms paged) | quadratic on adversarial edits |
+| a screen of colour | ~100 ns/line, 2.8 µs/screen, once, cached | re-lexes the file, or colours none |
+| idle | 0% CPU | a timer that keeps re-reading |
+
+1. **Anchors before Myers**: identical 64-line blocks that occur once on each side match first; linear-space Myers runs only in the gaps under a cost cap. Tail-only growth and disjoint regions skip matching altogether.
+2. **Runs and a Fenwick index**: above 4,096 rows, nothing is stored per row. The diff stays as `Equal`, `Delete`, `Insert`, and `Replace` runs behind a Fenwick prefix tree, materialising only rows near the viewport.
+3. **Incremental tokenising**: syntax highlighting scans instead of parsing, carrying one word of state across hunk gaps for 64 built-in language tables (~100 ns a line, cached once per row, in Charm's charmtone palette).
+
+See [architecture & internals](./11-architecture.md) for engine details and benchmarks.
+
+---
+
+## where to start
+
+| chapter | covers |
+| --- | --- |
+| [installation](./02-installation.md) | `go install`, GitHub Releases binaries, `.deb`/`.rpm`/`.apk` packages, checksums, and source builds |
+| [cli & commands](./03-cli-usage.md) | invocations, refs and pathspecs, flags, subcommands, environment variables, and exit codes |
+| [keys, views & mouse](./04-navigation-keys.md) | pane layout, keyboard shortcuts, live search, commit composer, mouse copy, and pixel bonsai |
+| [staging & discarding](./05-staging-discarding.md) | cursor-scoped staging, `V` ranges, `instant` vs `select` mode, folder staging, safe discard, and undo |
+| [review notes](./06-review-notes.md) | inline TUI notes, tags, CLI anchors, drift detection, and `--json` output for scripts and AI agents |
+| [git pager & pipes](./08-git-pager-pipes.md) | `twig pager` with `git diff`/`git show`, redirecting patches, and shell composition |
+| [configuration](./09-configuration.md) | `twig.json` options, live reload, follow mode, borderless layout, and watchers |
+| [architecture & internals](./11-architecture.md) | diff engine, run indexing, 64-language scanner, caches, testing, and benchmarks |
+
+---
+
+### installation
+
+- **URL**: https://portforio.samouly.fun/twig/docs/installation
+- **Section**: getting started
+- **Summary**: One ~11 MB static Go binary, built with CGO_ENABLED=0 and no external runtimes.
+
+## requirements
+
+- **Runtime**: `git` on `PATH`. Every syntax table is embedded in the binary: no `libgit2`, no external highlighter, and no grammar files.
+- **Source build or `go install`**: Go `1.27.3` or newer.
+
+## go install
+
+```sh title="terminal"
+go install samouly.fun/twig@latest
+```
+
+The binary installs to `$GOBIN` (or `$GOPATH/bin`, default `~/go/bin`). Keep that directory on `PATH`.
+
+## github releases
+
+Prebuilt archives for every tag live at `https://github.com/sam0uly/twig/releases`.
+
+| target | format | filename |
+| --- | --- | --- |
+| `linux/amd64` | `.tar.gz` | `twig_<version>_linux_amd64.tar.gz` |
+| `linux/arm64` | `.tar.gz` | `twig_<version>_linux_arm64.tar.gz` |
+| `darwin/amd64` | `.tar.gz` | `twig_<version>_darwin_amd64.tar.gz` |
+| `darwin/arm64` | `.tar.gz` | `twig_<version>_darwin_arm64.tar.gz` |
+| `windows/amd64` | `.zip` | `twig_<version>_windows_amd64.zip` |
+| `windows/arm64` | `.zip` | `twig_<version>_windows_arm64.zip` |
+| `freebsd/amd64` | `.tar.gz` | `twig_<version>_freebsd_amd64.tar.gz` |
+| `freebsd/arm64` | `.tar.gz` | `twig_<version>_freebsd_arm64.tar.gz` |
+
+Each archive contains `twig` (`twig.exe` on Windows), `LICENSE`, and `README.md`. On Unix:
+
+```sh title="terminal"
+tar -xzf twig_<version>_linux_amd64.tar.gz
+install -m 0755 twig ~/.local/bin/twig
+```
+
+## linux packages
+
+Releases also include `.deb`, `.rpm`, and `.apk` packages that install `/usr/bin/twig`.
+
+```sh title="debian / ubuntu"
+sudo dpkg -i twig_<version>_linux_amd64.deb
+```
+
+```sh title="fedora / rhel / suse"
+sudo rpm -Uvh twig_<version>_linux_amd64.rpm
+```
+
+```sh title="alpine"
+sudo apk add --allow-untrusted twig_<version>_linux_amd64.apk
+```
+
+## verifying downloads
+
+Every release publishes a SHA-256 manifest (`checksums.txt`) and GitHub build provenance attestations for `.tar.gz` archives, `.zip` archives, and `checksums.txt`.
+
+```sh title="terminal"
+sha256sum -c --ignore-missing checksums.txt
+```
+
+On macOS, run `shasum -a 256 -c --ignore-missing checksums.txt`.
+
+Verify build provenance with the GitHub CLI:
+
+```sh title="terminal"
+gh attestation verify twig_<version>_linux_amd64.tar.gz --repo sam0uly/twig
+```
+
+> **FYI — attesting packages via checksums.txt**:
+> Attestations attach directly to `*.tar.gz`, `*.zip`, and `checksums.txt`. For `.deb`, `.rpm`, or `.apk` packages, attest `checksums.txt` with `gh attestation verify checksums.txt --repo sam0uly/twig`, then verify the package against it with `sha256sum`.
+
+## building from source
+
+Build with [Task](https://taskfile.dev) or plain Go:
+
+```sh title="with task"
+git clone https://github.com/sam0uly/twig.git
+cd twig
+
+task               # trimmed release build, version stamped from git
+task install       # build and install onto your Go binary path
+task build:debug   # unstripped binary with full debug info (-gcflags "all=-N -l")
+```
+
+```sh title="with plain go"
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o twig .
+```
+
+### version stamping
+
+Release builds and `task` stamp version metadata via `-ldflags`:
+
+```sh title="ldflags"
+-s -w
+-X samouly.fun/twig/internal/version.Version=<version>
+-X samouly.fun/twig/internal/version.Commit=<commit>
+```
+
+Without those flags (such as `go install` or plain `go build`), twig falls back to `debug.ReadBuildInfo()`:
+
+- Tagged module versions (`go install samouly.fun/twig@v...`) drop the leading `v`; untagged pseudo-versions are ignored in favour of the commit hash.
+- `vcs.revision` provides the 12-character short commit, and `vcs.modified=true` appends `+dirty`.
+- Without a release tag or module version, version defaults to `dev`.
+
+---
+
+## sanity check
+
+```sh title="terminal"
+twig --version
+twig
+```
+
+Unstaged edits open on the first changed file; a clean tree shows the pixel bonsai until you save. Continue to [cli & commands](./03-cli-usage.md).
+
+---
+
+### cli & commands
+
+- **URL**: https://portforio.samouly.fun/twig/docs/cli-usage
+- **Section**: getting started
+- **Summary**: Diff a working tree, the index, a commit, or a range, interactively or piped.
+
+twig uses Git's argument grammar. When stdout is a terminal, it opens the interactive viewer; when stdout is piped or redirected, it prints the diff to stdout.
+
+## everyday invocations
+
+```sh title="terminal"
+twig                 # unstaged changes in the working tree
+twig --staged        # staged changes in the index
+twig HEAD~2          # what a single commit changed
+twig main..HEAD      # what a two-ref range changed
+twig v1.0 v2.0       # two-ref range, space-separated
+twig -C src/app      # run in another repository
+twig log             # open directly on the commits tab
+twig pager           # read a unified diff from standard input
+twig notes           # read, add, or remove local review notes
+```
+
+## refs & pathspecs
+
+Positional arguments split at `--`, matching `git`: refs come before `--`, and repo-relative pathspecs (exact file path or directory prefix) come after it.
+
+```sh title="terminal"
+twig --staged -- internal/                  # staged changes under internal/
+twig main..HEAD -- README.md internal/diff/ # specific paths out of a range
+```
+
+| refs before `--` | example | mode | behaviour |
+| --- | --- | --- | --- |
+| none | `twig` | working tree | live-watched, stageable, shows both staged and unstaged changes |
+| none + `--staged` | `twig --staged` | index | live-watched, shows only staged changes; passing a ref with `--staged` errors |
+| 1 ref | `twig HEAD~2` | commit | pinned, read-only diff of that commit |
+| 1 three-dot ref | `twig main...feature` | merge-base | delegated to `git` to resolve the merge base; pinned, read-only |
+| `a..b` or 2 refs | `twig main..HEAD`, `twig v1.0 v2.0` | range | pinned, read-only diff between two refs (both sides required) |
+| more than 2 refs | `twig a b c` | error | rejected (`at most two refs`) |
+
+An empty argument after `--` is rejected. With `twig completion` enabled, pressing tab before `--` completes up to two refs from `HEAD`, local branches, tags, and remotes.
+
+## persistent flags
+
+Accepted by `twig` and every subcommand (`log`, `pager`, `notes`):
+
+| flag | short | default | behaviour |
+| --- | --- | --- | --- |
+| `--chdir <dir>` | `-C` | none | change directory before running; repeatable, applied in order like `git -C` |
+| `--config <path>` | none | auto | explicit `twig.json` path; must exist |
+| `--color <mode>` | none | `auto` | ANSI colour on text output: `auto`, `always`, or `never` |
+
+## root flags
+
+Accepted by root `twig`. View and diff flags override `twig.json` only when passed on the command line.
+
+| flag | short | default | behaviour |
+| --- | --- | --- | --- |
+| `--staged` | `-s` | `false` | show staged changes (the index) instead of the working tree |
+| `--unified <n>` | `-U` | config (`3`) | context lines around each hunk |
+| `--ignore-whitespace` | `-w` | config (`false`) | ignore whitespace changes |
+| `--wrap` | none | config (`false`) | soft-wrap long lines (mutually exclusive with split view) |
+| `--line-numbers` | none | config (`true`) | display line numbers; pass `--line-numbers=false` to turn off |
+| `--sidebar-width <n>` | none | config (`32`) | sidebar pane width in columns |
+| `--patch` | none | `false` | print the diff to stdout instead of opening the viewer |
+| `--exit-code` | none | `false` | exit `1` silently when differences exist; requires `--patch` or piped stdout |
+| `--no-watch` | none | `false` | disable filesystem watching for this session |
+
+> **FYI — turning off boolean config defaults**:
+> `--line-numbers` defaults to `true` in `twig.json`, so bare `--line-numbers` leaves it on. Pass `--line-numbers=false` to disable it for one run.
+
+## subcommands
+
+### twig log
+
+Opens on the **Commits** tab, with recent commits on the left and the selected commit in the main pane.
+
+```sh title="terminal"
+twig log
+twig -C ~/src/app log
+```
+
+> **WARN — -n / --limit on twig log**:
+> `-n` / `--limit` is declared on `twig log` and shown in `--help`, but is not yet wired to override `log-limit`. Set `"log-limit"` in `twig.json` instead (default `200`).
+
+### twig pager
+
+Reads a unified diff from stdin. On a terminal it opens the viewer; when piped, it passes bytes through untouched unless `--color always` requests paint. Non-diff input passes straight through. See [git pager & pipes](./08-git-pager-pipes.md).
+
+### twig notes
+
+Reads, adds, removes, and clears local review notes in `.git/twig-notes.json`. Supports code context, `--brief` one-liners, and `--json` for scripts and AI agents. See [review notes](./06-review-notes.md).
+
+### built-in helpers
+
+Wrapped with Charm's `fang`, which adds four helpers:
+
+- `twig --version`: prints the version number and 12-character commit hash.
+- `twig --help` (or `twig <subcommand> --help`): formatted command reference.
+- `twig completion <bash|zsh|fish|powershell>`: shell completion scripts for refs, flags, and subcommands.
+- `twig man`: writes a roff man page to stdout.
+
+## environment variables & exit codes
+
+| variable | behaviour |
+| --- | --- |
+| `TWIG_CONFIG` | config file path, checked before `XDG_CONFIG_HOME` (overridden by `--config`) |
+| `XDG_CONFIG_HOME` | config base directory; reads `$XDG_CONFIG_HOME/twig/twig.json`, falling back to `~/.config/twig/twig.json` |
+| `NO_COLOR` | disables ANSI colour under `--color auto`; checked by presence even when empty (`NO_COLOR=`); overridden by `--color always` |
+
+| exit code | meaning |
+| --- | --- |
+| `0` | succeeded, or `--exit-code` found no differences |
+| `1` | error (invalid flag, unknown ref, not a repository, I/O error), or `--exit-code` found differences (silent, no error message) |
+
+Next: [keys, views & mouse](./04-navigation-keys.md) or [configuration](./09-configuration.md).
+
+---
+
+### keys, views & mouse
+
+- **URL**: https://portforio.samouly.fun/twig/docs/navigation-keys
+- **Section**: daily workflow
+- **Summary**: Full-window diffs by default, vim-shaped navigation, mouse copy, and a quiet-screen bonsai.
+
+## pane layout
+
+The window holds up to three panes:
+
+- **Main diff pane** (always visible): active file diff, all-changes stream, or commit diff.
+- **Left sidebar** (<kbd>H</kbd>): two tabs, **Files** (staged and unstaged changes) and **Commits** (recent history). Switch tabs with <kbd>1</kbd> and <kbd>2</kbd>.
+- **Right sidebar** (<kbd>L</kbd>): changed files of the commit open in **Commits**.
+
+<kbd>tab</kbd> and <kbd>shift+tab</kbd> cycle focus across visible panes; <kbd>?</kbd> toggles the inline help drawer at the bottom.
+
+## global & view toggles
+
+| key | action | persistence |
+| --- | --- | --- |
+| <kbd>q</kbd> / <kbd>ctrl+c</kbd> | quit twig | none |
+| <kbd>?</kbd> | toggle inline help drawer | none |
+| <kbd>r</kbd> / <kbd>R</kbd> / <kbd>ctrl+r</kbd> | force refresh repository status and diffs | none |
+| <kbd>1</kbd> / <kbd>2</kbd> | switch to **Files** / **Commits** tab | none |
+| <kbd>tab</kbd> / <kbd>shift+tab</kbd> | focus next / previous visible pane | none |
+| <kbd>H</kbd> / <kbd>L</kbd> | toggle left / right sidebar | saved to `twig.json` |
+| <kbd>t</kbd> | toggle tree / flat file listing | session-only |
+| <kbd>a</kbd> | toggle all-changes view (every changed file in one scroll) | session-only |
+| <kbd>v</kbd> | toggle unified / side-by-side split view | saved to `twig.json` |
+| <kbd>w</kbd> | toggle soft line wrap | saved to `twig.json` |
+| <kbd>o</kbd> | fold or unfold active metadata, file band, or hunk | none |
+| <kbd>m</kbd> | toggle smooth spring-animated scrolling (`smooth-scroll`) | saved to `twig.json` |
+| <kbd>Z</kbd> | toggle ignore whitespace | session-only |
+| <kbd>c</kbd> | cycle hunk context lines (`0 → 1 → 3 → 5 → 8`) | session-only |
+| <kbd>y</kbd> / <kbd>Y</kbd> | copy patch (or active <kbd>V</kbd> selection) / copy current hunk | none |
+| <kbd>n</kbd> / <kbd>N</kbd> | next / previous search match or matching note | none |
+| <kbd>M</kbd> / <kbd>X</kbd> | add review note on cursor line / drop note(s) at cursor | none |
+| <kbd>C</kbd> / <kbd>P</kbd> | open commit composer / push current branch | none |
+
+> **FYI — persisted toggles & split-view mutual exclusion**:
+> <kbd>H</kbd>, <kbd>L</kbd>, <kbd>v</kbd>, <kbd>w</kbd>, and <kbd>m</kbd> write back to `twig.json`; <kbd>t</kbd>, <kbd>a</kbd>, <kbd>Z</kbd>, and <kbd>c</kbd> stay session-only.
+> Split view (<kbd>v</kbd>) and soft wrap (<kbd>w</kbd>) are mutually exclusive: turning one on turns the other off.
+
+## main diff navigation
+
+| key | action |
+| --- | --- |
+| <kbd>j</kbd> / <kbd>k</kbd>, <kbd>↑</kbd> / <kbd>↓</kbd> | move staging cursor (or scroll when `stage: false`) one row |
+| <kbd>f</kbd> / <kbd>b</kbd>, <kbd>pgdn</kbd> / <kbd>pgup</kbd>, <kbd>d</kbd>, <kbd>ctrl+d</kbd> / <kbd>ctrl+u</kbd> | move a screenful or half-page down / up |
+| <kbd>g</kbd> / <kbd>home</kbd>, <kbd>G</kbd> / <kbd>end</kbd> | jump to first / last actionable row |
+| <kbd>h</kbd> / <kbd>l</kbd>, <kbd>←</kbd> / <kbd>→</kbd> | scroll horizontally (when soft wrap is off) |
+| <kbd>[</kbd> / <kbd>]</kbd> | previous / next hunk (moves viewport and cursor) |
+| <kbd>J</kbd> / <kbd>K</kbd> | next / previous file |
+| <kbd>/</kbd> | open live search in the diff |
+
+Bare <kbd>u</kbd> is kept free of scrolling so it always stays **unstage**; use <kbd>ctrl+u</kbd>, <kbd>b</kbd>, or <kbd>pgup</kbd> to page up.
+
+For staging, visual ranges, discard, and undo (<kbd>space</kbd>, <kbd>V</kbd>, <kbd>x</kbd>, <kbd>z</kbd>), see [staging & discarding](./05-staging-discarding.md).
+
+## sidebar navigation
+
+Shared by the left sidebar (**Files** / **Commits**) and the right sidebar (**Commit Files**):
+
+| key | action |
+| --- | --- |
+| <kbd>j</kbd> / <kbd>k</kbd>, <kbd>↑</kbd> / <kbd>↓</kbd> | move selection down / up |
+| <kbd>enter</kbd> / <kbd>l</kbd> / <kbd>→</kbd> | open diff, jump to file in a commit or all-changes view, or expand/collapse a tree folder |
+| <kbd>/</kbd> | filter active sidebar list |
+| <kbd>s</kbd> / <kbd>u</kbd> | stage / unstage selected file or entire directory (Files tab) |
+
+## escape priority
+
+<kbd>esc</kbd> clears the highest-priority active state in fixed order:
+
+1. Clear an active diff search query.
+2. Clear an active filter in the right commit-files sidebar.
+3. Clear an active filter in the left sidebar.
+4. Clear an active <kbd>V</kbd> visual range or pending `select`-mode staging marks.
+5. Return focus from the right commit-files sidebar to the main diff pane.
+
+On the main diff pane with none of these active, <kbd>esc</kbd> does nothing. Use <kbd>tab</kbd> / <kbd>shift+tab</kbd> to focus the left sidebar, or <kbd>H</kbd> to open it first.
+
+## folding & the yellow read rail
+
+In **Commits**, a yellow rail rides the margin as you scroll, resting on the section at the top of the reading window: commit metadata, a file band, or a hunk header. Pressing <kbd>o</kbd> folds or unfolds whatever the rail marks. In single-file and all-changes diffs, <kbd>o</kbd> folds or unfolds the file or hunk under the cursor.
+
+## search & filtering
+
+Press <kbd>/</kbd> in the focused pane to search or filter as you type:
+
+- **Literal first, regex on demand**: matches case-insensitive literal substrings by default, switching to regex as soon as the query contains a metacharacter (`\.+*?()[]{}^$|`).
+- **Two-phase live diff search**: visible rows highlight immediately while the full document scans in the background, including paged diffs over 4,096 rows. Step matches with <kbd>n</kbd> and <kbd>N</kbd>.
+- **Review note search**: `/tag:` matches every note in the diff; `/tag:<name>` (e.g. `/tag:todo`, `/tag:warn`) narrows to one tag.
+- **Commits filter**: <kbd>/</kbd> in **Commits** filters across subject, body, author, hash, and date.
+
+## commit composer & push
+
+<kbd>C</kbd> opens the inline commit composer: a summary of staged files above a 3-line scrollable message box.
+
+| key | action |
+| --- | --- |
+| <kbd>ctrl+s</kbd> / <kbd>ctrl+enter</kbd> | create the commit |
+| <kbd>ctrl+a</kbd> | toggle `--amend` (replaces `HEAD`) |
+| <kbd>esc</kbd> | cancel and return to the diff |
+
+<kbd>P</kbd> pushes the current branch in the background; a spinner and status notice track it in the footer.
+
+## mouse interactions
+
+- **Chrome & tabs**: click **Files**, **Commits**, or `? Help`.
+- **Sidebars**: click an entry to select it; scroll either sidebar with the wheel.
+- **Cursor placement**: click any row in the main diff pane to place the staging cursor there.
+- **Drag to copy**: drag across diff text to select exact characters; release copies to the clipboard. Leading diff signs (`+`, `-`, space) at column 0 are stripped, and split view locks selection to the starting column. For whole-line patch copies, use <kbd>V</kbd>, extend with <kbd>j</kbd>/<kbd>k</kbd>, then <kbd>y</kbd>.
+- **Scroll wheel**: glides when `smooth-scroll` is on and pulls the staging cursor back into view if scrolling leaves it behind.
+
+---
+
+## the quiet-screen pixel bonsai
+
+When a working tree is clean, or a repository has no commits yet (empty commits hide both sidebars so the canvas gets the whole window), twig grows an interactive pixel bonsai.
+
+| key | action |
+| --- | --- |
+| <kbd>h</kbd> / <kbd>l</kbd> | adjust wind (`-3` to `+3`) |
+| <kbd>space</kbd> | send a gust through the branches |
+| <kbd>b</kbd> | sprout another tree (up to 5) |
+| <kbd>c</kbd> | cycle the 3 leaf palettes (`mint`, `lime`, `rose`) |
+| <kbd>m</kbd> | trigger a bloom burst |
+| <kbd>z</kbd> | prune |
+| <kbd>x</kbd> | replant |
+
+Nothing here changes your repository or git state; saving a file brings the diff back.
+
+---
+
+### staging & discarding
+
+- **URL**: https://portforio.samouly.fun/twig/docs/staging-discarding
+- **Section**: daily workflow
+- **Summary**: Stage or discard a line, a range, a hunk, a file, or a folder without generating a patch.
+
+Staging is not a separate mode. The staging cursor moves through the diff pane as you read, and <kbd>space</kbd> stages or unstages whatever it rests on.
+
+## how the staging cursor picks scope
+
+| cursor position | scope acted on |
+| --- | --- |
+| file header band | whole file |
+| hunk header (`@@ ... @@`) | whole hunk |
+| changed line (`+` or `-`) | that line, plus its atomic replacement counterpart |
+| <kbd>V</kbd> visual range | every changed line in the selected span |
+
+**Atomic replacement pairs**: when lines are replaced in place, the `-` and `+` halves move together so partial staging never splits a replacement.
+
+**Visual ranges (<kbd>V</kbd>)**: press <kbd>V</kbd> to start a range, extend with <kbd>j</kbd>/<kbd>k</kbd> or page keys (always scoped to one file), then:
+
+- <kbd>space</kbd>: stage, unstage, or mark the selected lines
+- <kbd>y</kbd>: copy the selection
+- <kbd>x</kbd>: discard the selection
+- <kbd>V</kbd> or <kbd>esc</kbd>: cancel the range
+
+Set `"stage": false` in [configuration](./09-configuration.md) if you want <kbd>j</kbd>/<kbd>k</kbd> to scroll without a staging cursor.
+
+## partly staged files
+
+A file with edits in both the index and the working tree appears twice in **Files**: once under **Staged** and once under **Unstaged**. Each row maps to one diff, so <kbd>space</kbd> always has one direction: unstage from Staged, stage from Unstaged.
+
+In all-changes view (<kbd>a</kbd>), both blocks sit in the same scroll and `"side-labels"` in `twig.json` formats their header bands:
+
+| `"side-labels"` value | band appearance in `a` |
+| --- | --- |
+| `"text"` *(default)* | `── file.go · staged` / `── file.go · unstaged` |
+| `"glyph"` | `▲` for index (staged), `◆` for worktree (unstaged) |
+| `"off"` | plain filename band with no side suffix |
+
+## instant vs select
+
+`"stage-apply"` in `twig.json` sets when <kbd>space</kbd> writes to the index:
+
+- **`"instant"` (default)**: <kbd>space</kbd> writes immediately, refreshes around your cursor anchor, and pushes onto the undo stack.
+- **`"select"`**: <kbd>space</kbd> toggles pending marks on lines, hunks, or <kbd>V</kbd> ranges without writing yet.
+  - <kbd>enter</kbd> applies all pending marks in one index write.
+  - <kbd>x</kbd> discards all pending marked changes.
+  - <kbd>esc</kbd> clears pending marks without touching the repository.
+
+## tree-mode folder staging
+
+In tree view (<kbd>t</kbd>), directory rows accept <kbd>s</kbd> (stage via `git add`) and <kbd>u</kbd> (unstage via `git reset`). Both act on every changed file under that folder at any depth, even inside collapsed subdirectories or excluded by a sidebar filter.
+
+A folder with changes on both sides appears under both **Staged** and **Unstaged**; the footer reports how many files moved.
+
+## discarding safely & undo
+
+<kbd>x</kbd> discards the same scopes as <kbd>space</kbd>: a line (with its counterpart), a <kbd>V</kbd> range, pending `select`-mode marks, a hunk, or a whole file.
+
+### confirmation tiers
+
+`"discard-confirm"` in `twig.json` sets the smallest scope that opens the confirmation modal:
+
+| value | prompts on | discards without prompt |
+| --- | --- | --- |
+| `"line"` *(default)* | line, hunk, file | none |
+| `"hunk"` | hunk, file | single line |
+| `"file"` | file | line, hunk |
+| `"never"` | none | everything |
+
+### scrollable preview modal
+
+When confirmation is required, twig shows up to 400 lines of the exact changes to discard along with your position in the list:
+
+- <kbd>j</kbd> / <kbd>k</kbd>, <kbd>f</kbd> / <kbd>b</kbd>, <kbd>h</kbd> / <kbd>l</kbd>: scroll vertically and horizontally
+- <kbd>enter</kbd>: confirm and discard
+- <kbd>esc</kbd> / <kbd>q</kbd> / <kbd>n</kbd>: cancel and keep changes
+
+### stale-file guard
+
+Before writing a partial discard to disk, twig re-reads the file and re-checks the target lines and bytes against what you reviewed. If modified externally in the meantime, it refuses with `"the file changed on disk, press x again"`.
+
+### undo stack
+
+An in-memory undo stack holds up to **32 operations**. <kbd>z</kbd> reverses the last stage, unstage, or discard:
+
+- Undoing a stage or unstage restores the previous index blob OID and mode (or removes the entry if newly added).
+- Undoing a discard writes back the exact raw bytes on disk beforehand, preserving original CRLF line endings and file permissions.
+
+## no patches
+
+Synthesising a unified patch for `git apply --cached` breaks on context fuzz, whitespace flags, or missing trailing newlines. Instead, twig blends the selected `Pre` and `Post` line pairs in memory at the byte level into the target blob, writes it with `git hash-object -w --stdin`, and updates the index atomically with `git update-index --cacheinfo <mode>,<oid>,<path>` (or `--force-remove` when unstaging an added file).
+
+Git keeps ownership of `.git/index.lock`, object compression, renames, and file modes (`100644`, `100755`, `120000`, `160000`).
+
+## whole-file-only edge cases
+
+> **WARN — when partial operations fall back to whole-file**:
+> Where line-by-line blending cannot safely produce an index blob or worktree file, twig restricts staging or discard to the whole file.
+
+| condition | partial stage | partial discard | reason |
+| --- | --- | --- | --- |
+| binary files | whole-file only | whole-file only | no line structure to merge against |
+| submodules (`160000`) | whole-file only | whole-file only | index stores a gitlink commit OID, not blob text |
+| symlinks (`120000`) | whole-file only | whole-file only | blob content is the link target path |
+| renames & copies | whole-file only | whole-file only | splitting a rename breaks index rename tracking |
+| newline-only tail edits | whole-file only | whole-file only | trailing-newline-only changes have no interior line hunk |
+| paged diffs (`> 4,096` rows) | whole-file only | whole-file only | paged diffs hold run indexes instead of materialised rows to merge against |
+| clean / smudge filters (`gitattributes`) | whole-file only | whole-file only | worktree bytes differ from clean index blobs; whole-file discard delegates to `git restore --worktree` |
+| CRLF / line-ending conversion (`core.autocrlf`, `text`) | supported | whole-file only | partial worktree rewrites avoid conflicting with Git's EOL normalisation |
+
+## unmerged & conflict files
+
+Paths left unmerged by a merge, cherry-pick, or rebase have no two clean sides to compare. twig shows the working-tree file verbatim, conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`) and all.
+
+---
+
+### review notes
+
+- **URL**: https://portforio.samouly.fun/twig/docs/review-notes
+- **Section**: daily workflow
+- **Summary**: Local, git-ignored annotations anchored to files, hunks, or lines, readable in the TUI and from the shell.
+
+Inside the diff pane, each note renders like an inline footer notice: a coloured tag pill (`FYI`, `TODO`, `WARN`, or `ERROR`) with its icon, followed by the body in that tag's brighter colour on a tinted wash.
+
+## placement in the diff
+
+- **File notes** (and orphaned line notes whose anchored text is absent from the visible diff): above the first hunk.
+- **Line notes**: directly beneath the anchored line (or the last line of the range).
+- **Hunk notes**: right after the hunk's last changed line.
+
+Long note bodies wrap to the pane width regardless of the diff's `wrap` setting. The cursor lands on note rows like code rows.
+
+## writing & navigating notes in the tui
+
+Press <kbd>M</kbd> on any line to open an inline composer beneath the cursor row; the input grows as you type (up to 2,048 characters).
+
+- Type the body directly, or start with a tag word (`todo: fix this`, `warn`, `error:`) to switch the tag pill live.
+- <kbd>tab</kbd>: cycle the tag (`fyi → todo → warn → error`).
+- <kbd>alt+enter</kbd>: insert a newline inside a multi-line body.
+- <kbd>enter</kbd>: save; <kbd>esc</kbd>: cancel and leave the pane untouched.
+
+Press <kbd>X</kbd> to remove notes:
+
+- On a note row: drops that note.
+- On a code line: drops all notes covering that line.
+
+Search notes with <kbd>/</kbd>: `tag:` matches all notes, and `tag:<name>` (e.g. `/tag:todo`) narrows to one tag. <kbd>n</kbd> and <kbd>N</kbd> jump between matches with the cursor landing on each note.
+
+> **FYI — single-line notes in the tui vs multi-line, hunk & file notes**:
+> <kbd>M</kbd> in the TUI always creates a single-line note on the cursor row. Create file notes, hunk notes, and multi-line ranges via `twig notes add`. All three render inline, except in paged diffs over 4,096 rows where rows are not materialised.
+
+## tags & aliases
+
+Tag matching is case-insensitive and accepts an optional trailing colon at the start of a message body:
+
+| tag | accepted aliases | pill |
+| --- | --- | --- |
+| `fyi` *(default)* | `info`, `note` | `FYI` |
+| `todo` | `fixme` | `TODO` |
+| `warn` | `warning`, `hmm` | `WARN` |
+| `error` | `err`, `oops` | `ERROR` |
+
+With `twig notes add`, an explicit `--tag` overrides leading-word detection and keeps the body verbatim: `twig notes add app.go:10 --tag fyi -m "warn: logged at startup"` keeps tag `fyi` and body `"warn: logged at startup"`.
+
+## cli reference
+
+```sh title="terminal"
+twig notes                                                      # notes grouped by anchor, with surrounding diff context
+twig notes --brief                                              # one line per note, no code context
+twig notes --json                                               # one JSON object for scripts and AI agents
+twig notes --path internal/ui                                   # only notes at or below a path
+
+twig notes add internal/ui/tui.go:120 -m "this hides the cursor" --tag warn
+twig notes add internal/ui/tui.go:120-128 -m "todo: simplify this branch"
+twig notes add internal/ui/tui.go#3 -m "the whole hunk"
+twig notes add internal/ui/tui.go -m "read the header first"
+echo "warn: check nil receiver" | twig notes add internal/ui/tui.go:42
+
+twig notes rm n1 n2                                             # remove one or more notes by id
+twig notes clear --path internal/ui                             # clear notes under a path (omit --path to clear all)
+```
+
+- Without `-m` / `--message`, `twig notes add` reads the body from stdin (trimmed of surrounding whitespace).
+- Anchors normalise relative to the repository root, even when run from a subdirectory or through symlinks.
+- `twig notes add` prints the new note ID (`n1`, `n2`, ...) to stdout.
+
+## anchor formats
+
+| syntax | kind | resolution |
+| --- | --- | --- |
+| `path` | `file` | whole file; verifies the path exists in the working tree |
+| `path#HUNK` | `hunk` | 1-based hunk index in that file's diff (unstaged first, then staged); snapshots the `@@ ... @@` header |
+| `path:LINE` | `lines` | single 1-based line in the working tree; snapshots its text |
+| `path:START-END` | `lines` | inclusive 1-based line range in the working tree; snapshots every line in the range |
+
+If a filename contains a colon followed by non-digits, twig treats the colon as part of the path and resolves a file anchor.
+
+## storage & live reload
+
+Notes live in `.git/twig-notes.json` (resolved through Git's git-dir), so they stay local and never appear in `git status`.
+
+Writes go to a temporary file in `.git/` and rename atomically into place. An open `twig` viewer polls `.git/twig-notes.json` every second, so notes written by a script, linter, or AI coding agent appear inline while the pane is open.
+
+## drift detection
+
+Every read (in the TUI, `twig notes`, and `twig notes --json`) checks whether each anchor still holds:
+
+- **Line notes (`lines`)**: store the anchored line text verbatim. When edits shift line numbers, twig searches the file for that text block and follows it: **shifted line numbers do not drift**. Marked `(drifted)` only when the file disappears or the anchored text is edited away.
+- **Hunk notes (`hunk`)**: marked `(drifted)` when the file has no diff, the hunk number no longer exists, or its `@@ ... @@` header moved.
+- **File notes (`file`)**: marked `(drifted)` when the file no longer exists in the working tree.
+
+Drifted notes are listed with `(drifted)`, not hidden.
+
+---
+
+## json schema for tools & agents
+
+```json title="twig notes --json"
+{
+  "notes": [
+    {
+      "created": "2026-11-29T12:15:00Z",
+      "kind": "lines",
+      "tag": "warn",
+      "anchor": "internal/ui/tui.go:120",
+      "path": "internal/ui/tui.go",
+      "id": "n1",
+      "body": "this hides the cursor",
+      "text": [
+        "\tm.view.ClearCursor()"
+      ],
+      "context": [
+        "  \tm.d = &diff.Diff{Additions: m.allAdds, Deletions: m.allDels}",
+        "→ +\tm.view.ClearCursor()",
+        "  \tm.view.RestoreCursor(anchor)"
+      ],
+      "start": 120,
+      "end": 120,
+      "drifted": false
+    }
+  ],
+  "v": 1
+}
+```
+
+| field | type | description |
+| --- | --- | --- |
+| `v` | integer | schema version (`1`) |
+| `notes` | array | notes sorted by path, hunk, start line, and ID |
+| `id` | string | unique identifier (`n1`, `n2`, ...) |
+| `kind` | string | `"file"`, `"hunk"`, or `"lines"` |
+| `tag` | string | `"fyi"`, `"todo"`, `"warn"`, or `"error"` |
+| `anchor` | string | canonical CLI anchor (`path`, `path#HUNK`, `path:LINE`, or `path:START-END`) |
+| `path` | string | repository-relative slash path |
+| `body` | string | note body text |
+| `created` | string | RFC 3339 UTC timestamp |
+| `start`, `end` | integer | 1-based inclusive line bounds (`lines` notes only; omitted otherwise) |
+| `hunk`, `header` | integer, string | 1-based hunk number and `@@ ... @@` header (`hunk` notes only; omitted otherwise) |
+| `text` | string[] | verbatim lines captured when the note was created (`lines` notes only) |
+| `context` | string[] | surrounding diff lines with `→ ` marking anchored rows, or hunk header for `hunk` notes |
+| `drifted` | boolean | `true` when the anchor no longer holds |
+
+> **FYI — --json vs .git/twig-notes.json on disk**:
+> On disk, `.git/twig-notes.json` stores integer enums for `kind` (`0` = file, `1` = hunk, `2` = lines) and `tag` (`0` = fyi, `1` = todo, `2` = warn, `3` = error) plus `next_id`. `twig notes --json` converts them to lowercase strings and adds `anchor`, live `context`, and `drifted`; tools should read `twig notes --json` rather than parsing the file directly.
+
+---
+
+### live watch & follow
+
+- **URL**: https://portforio.samouly.fun/twig/docs/live-watch-follow
+- **Section**: daily workflow
+- **Summary**: Save in your editor and watch the diff settle in about a tenth of a second.
+
+Keep `twig` open beside an editor or coding agent. Saves appear in roughly 150 ms, unchanged refreshes never repaint the screen, and an idle window uses 0% CPU.
+
+Live watching runs on working-tree and `--staged` views. Pinned views (commits, ranges, and diffs piped into [`twig pager`](./08-git-pager-pipes.md)) have no worktree behind them and never attach a watcher. Turn watching off for one run with `--no-watch`, or permanently in [`twig.json`](./09-configuration.md).
+
+---
+
+## targeted, non-recursive watching
+
+Walking a whole repository tree wastes kernel memory, file descriptors, and start-up time on `node_modules` and build directories. Twig watches non-recursively, tracking only the paths that can change what is on screen:
+
+- **Repository root and `.git`**.
+- **`.git/refs` and `.git/logs`**, walked up to **depth 3**, so nested refs such as `refs/heads/topic/x` trigger refreshes even when neither `HEAD` nor `index` changes.
+- **Linked worktrees**: the shared `commondir` plus its `refs` and `logs` directories, also walked to depth 3.
+- **Working-tree parent directories**: the parent directory of every currently changed path, the selected file, and its immediate neighbours (`prefetchRadius = 2`).
+- **Individual files** (only on platforms where directory watches cannot observe content writes, notably macOS `kqueue`): changed, selected, and neighbour working-tree files, plus git state files in `.git` and `commondir`: `index`, `HEAD`, `packed-refs`, `ORIG_HEAD`, `MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, and `BISECT_LOG`.
+
+As selection moves or new files turn dirty, `Watcher.Sync` reconciles the live watch set in place, adding new targets and releasing stale handles. Handles dropped by the kernel after a delete, rename, or unmount are forgotten immediately and re-added on the next sync.
+
+---
+
+## platform backends
+
+Twig implements native OS backends directly on `golang.org/x/sys` with no watcher library, capped inside each platform's default descriptor and kernel pool budgets:
+
+| Platform | Backend | Dir limit | File limit | Notes |
+| --- | --- | ---: | ---: | --- |
+| Linux | `inotify` | 512 | 0 | Directory watches report child content writes (`IN_MODIFY`, `IN_CLOSE_WRITE`, creates, deletes, renames); `IN_EXCL_UNLINK` drops unlinked temp-file noise. |
+| macOS (`darwin`) | `kqueue` (`O_EVTONLY`) | 96 | 96 | `O_EVTONLY` vnode descriptors need no read permission and never block unmounts; capped well below the common 256 soft fd limit. Needs explicit file watches because directory vnodes only report entry changes. |
+| Windows | IOCP `ReadDirectoryChangesW` | 512 | 0 | Non-recursive direct-child watches (`LAST_WRITE`, `SIZE`, file/dir name changes) with a **32 KiB** non-paged kernel buffer per directory, drained by one goroutine on one completion port. |
+| FreeBSD & other OSes | Automatic polling | - | - | Returns `ErrUnsupported` and switches to the 2-second polling pass. |
+
+> **WARN — FreeBSD polls rather than using kqueue**:
+> The `kqueue` backend builds only on `darwin` because it relies on macOS `O_EVTONLY` so watches never hold files open against unmounts. FreeBSD and other Unix systems fall back to the 2-second polling pass instead of failing at start-up.
+
+If dirty directories temporarily exceed the platform limit, twig watches the head of the set (repository metadata, active file, and neighbours first) and relies on the backstop poll for the tail.
+
+---
+
+## debouncing, bursts & zero-repaint deduplication
+
+Most editors save by creating a temp file, writing, fsyncing, and renaming over the target across ~100 ms; formatters and code generators can rewrite dozens of files back to back. Twig coalesces kernel events in two stages:
+
+1. **Quiet window (`watch-debounce`)**: waits until the filesystem has been quiet for `watch-debounce` ms before firing one refresh. Default is **120 ms** (clamped to `[10, 2000]` ms in [`twig.json`](./09-configuration.md)), sitting just above an editor's save-and-rename cycle.
+2. **Continuous-burst flush cap**: when writes never pause, twig forces a refresh after `max(250 ms, 2 × watch-debounce)` so the pane keeps streaming progress instead of stalling until the generator stops.
+
+Two kernel conditions bypass the quiet window and refresh immediately: queue overflows (`IN_Q_OVERFLOW` on Linux or a zero-length IOCP completion on Windows) and watches removed by the kernel when a target disappears.
+
+Refreshes are **single-flight**: signals arriving while `git status` is running coalesce rather than stacking subprocesses. When status returns, twig hashes an **FNV-64a fingerprint** across:
+
+- `.git/index` and `HEAD` stamps,
+- each unstaged file's `(size, mtime)` signature, and
+- staged path and blob metadata.
+
+If the fingerprint matches the current view (for example, an editor swap file created and deleted, or a build touching an ignored artefact), twig drops the refresh. No diff is recomputed and zero cells are repainted.
+
+---
+
+## polling fallback, self-healing & focus regain
+
+Kernel watchers can look healthy while silently missing events on NFS/SMB mounts, FUSE layers, or virtualised shared folders. Twig pairs the watcher with a backstop poll and health checks:
+
+- **Healthy OS watcher**: backstop poll runs every **10 s** to catch anything past the watch limit or missed by an edge case. The footer stays clean with no badge.
+- **Polling mode**: when no OS backend exists, a backend fails, any target fails to register, or the watcher is demoted, polling tightens to **2 s** and the footer shows `polling`.
+- **Self-healing demotion**: if a backstop poll catches a real change after **30 s** with no event from a live watcher, twig marks the watcher suspect, switches to 2 s polling, and shows `polling`.
+- **Cost-proportional backoff**: both intervals floor at `20 × statusCost` and cap at **1 m**, so a monorepo where `git status` takes 250 ms polls every 5 s instead of hammering disk every 2 s.
+- **Focus regain**: focusing the terminal triggers one immediate status refresh, catching commits or edits made while unfocused.
+
+Disable both OS watching and periodic polling with:
+
+```sh title="terminal"
+twig --no-watch
+```
+
+Or persist `"watch": false` in [`twig.json`](./09-configuration.md). With watching off, press <kbd>r</kbd> to refresh manually.
+
+---
+
+## follow mode
+
+With `"follow": true` (the default whenever live watch is enabled), twig tracks incoming edits automatically while you edit in another split or supervise a tool.
+
+### choosing the file and line
+
+1. **Most recently written file wins**: twig records `(size, mtime)` per working-tree row. When multiple files change in one refresh, follow switches to the newest modification timestamp; ties stay on the current file.
+2. **Identity-based line matching**: instead of comparing line numbers (which shift when lines are inserted above), follow compares against its remembered baseline by `(side, text, occurrence)`. Shifted lines are ignored; edited lines and extra identical lines count as new.
+3. **Bounded memory**: follow retains at most **8 file baselines** and drops baselines for diffs over **8,000 change rows** (`Additions + Deletions`), so bulk generated rewrites never pin megabytes of old diffs.
+4. **Viewport placement**: the cursor lands on the **last newly-changed line**, positioned **one-third down the viewport** so lead-in context stays visible. Additions win over replaced deletions; a brand-new file opens on its first changed line. Horizontal scroll resets to column 0.
+
+### all-changes patching & automatic pauses
+
+- **In-place patching in <kbd>a</kbd>**: patches only the file blocks whose contents changed instead of tearing down and rebuilding the whole virtual document.
+- **Safe pauses**: pauses automatically while you are mid-staging, composing a review note, or inside a modal (discard confirmation, commit composer). Baselines stay intact so background edits are not lost.
+- **False-alarm revert (`followBack`)**: if an mtime tick (such as `touch` or a save immediately reverted) switches to a file that turns out to have no diff, twig reverts to the file you were reading.
+
+> **FYI — disabling follow without disabling watch**:
+> Keep `"watch": true` and set `"follow": false` in [`twig.json`](./09-configuration.md) if you want the diff to refresh in ~150 ms and redraw in place without moving the cursor.
+
+---
+
+### git pager & pipes
+
+- **URL**: https://portforio.samouly.fun/twig/docs/git-pager-pipes
+- **Section**: pipelines & config
+- **Summary**: Pipe twig into scripts, wire it behind git diff and git show, and pass non-diffs straight through.
+
+When standard output is a terminal, `twig` opens the full-screen TUI. When stdout is piped or redirected, it prints a unified patch instead. Pairing that with `twig pager` covers shell pipelines, CI gates, and git's own diff commands without touching non-diff output.
+
+---
+
+## automatic non-tty output
+
+No separate subcommand is needed to export a diff. Non-TTY stdout skips the TUI and writes a unified diff directly; `--patch` forces text output on an interactive terminal.
+
+`--color` controls ANSI colour on text output:
+
+| Mode | Behaviour |
+| --- | --- |
+| `--color auto` *(default)* | Colours output on a TTY, stays plain when piped or redirected, and disables colour whenever `NO_COLOR` is set. |
+| `--color always` | Emits ANSI colour even when piped or when `NO_COLOR` is set. |
+| `--color never` | Always emits plain uncoloured text. |
+
+### shell & ci recipes
+
+```sh title="terminal"
+# save a diff to disk (redirection switches out of TUI mode automatically)
+twig --patch > change.diff
+
+# gate a script or CI job: exits silently with 1 if the diff is non-empty
+twig --patch --exit-code && echo ok
+
+# keep ANSI colour when piping into less
+twig --color always --patch | less -R
+
+# honour NO_COLOR in auto mode (plain output even on a TTY)
+NO_COLOR=1 twig --patch
+```
+
+`--exit-code` mirrors `git diff --exit-code`: exits `0` when clean and `1` silently (no error banner) when differences exist. Because an interactive viewer has no boolean exit status, `--exit-code` requires `--patch` or non-TTY stdout; running `twig --exit-code` directly on a TTY fails with `--exit-code needs --patch or a pipe`.
+
+---
+
+## patch compatibility
+
+Text patches from `twig --patch` come from twig's own diff engine rather than `git diff`. Hunks honour your `context` setting (`-U` or [`twig.json`](./09-configuration.md)) and apply hunk-boundary sliding toward blank lines and dedents (see [architecture & speed](./11-architecture.md)), so the printed patch reads like the TUI pane.
+
+Trailing context required by patch readers is always preserved, so `git apply` accepts `twig --patch` output cleanly.
+
+> **FYI — when a tool needs git's exact bytes**:
+> Hunk-boundary sliding can shift hunk starts relative to `git diff` for the same edit. Run `git diff` directly when a downstream tool, snapshot test, or checksum expects git's exact byte-for-byte hunk layout.
+
+---
+
+## setting twig as your git pager
+
+Point `pager.diff` and `pager.show` at `twig pager` so `git diff` and `git show` open inside twig:
+
+```sh title="terminal"
+git config --global pager.diff "twig pager"
+git config --global pager.show "twig pager"
+```
+
+> **WARN — why `pager.diff` and `pager.show`, not `core.pager`**:
+> `twig pager` passes anything that is not a patch straight back out unpaged. Setting `core.pager = twig pager` globally leaves `git log`, `git status`, `git branch`, and `git help` streaming past without `less`. Scoping it to `pager.diff` and `pager.show` keeps `less` for everything else.
+
+Twig is deliberately **not** a `diff.external` driver. `diff.external` replaces git's own diff generator, breaking scripts and hooks that expect standard git diff output. As a pager, twig sits downstream of git: git still computes the diff, and non-interactive consumers receive git's untouched bytes.
+
+---
+
+## exact dispatch rules for `twig pager`
+
+`twig pager` reads stdin, parses it as a patch (retrying after stripping ANSI escapes if git emitted colour), and dispatches strictly in this order:
+
+| # | Condition | Result |
+| ---: | --- | --- |
+| 1 | Standard input is a TTY | Fails with `pager reads a diff on standard input`. |
+| 2 | Non-patch input (`0` parsed files, even after stripping ANSI) | Writes the raw stdin bytes straight to stdout untouched. |
+| 3 | Valid patch **and** stdout is a TTY | Opens the read-only pinned TUI. Layout toggles (<kbd>H</kbd>, <kbd>L</kbd>, <kbd>v</kbd>, <kbd>w</kbd>, <kbd>m</kbd>) apply for that session only and **never overwrite `twig.json`**. |
+| 4 | Combined merge diff **and** stdout is not a TTY | Writes the raw stdin bytes back unpainted, since multi-parent columns have no plain 2-way unified patch form. |
+| 5 | Valid patch, stdout is not a TTY, **and** `--color always` | Writes a freshly coloured unified patch to stdout. |
+| 6 | Valid patch, stdout is not a TTY, **and** default (`auto`) or `--color never` | Writes the raw stdin bytes straight through untouched. |
+
+Rules 2, 4, and 6 keep pipes lossless: `git show HEAD | grep ...` and `git diff | patch` get the exact bytes git wrote.
+
+---
+
+## mail patches, colour & merge diffs
+
+`twig pager` handles three common git formats beyond plain two-way unified diffs:
+
+- **Mail patches (`git format-patch`)**: commit metadata and email preambles above the first `diff --git` header are kept and shown above the file list.
+- **Pre-coloured git diffs**: if git has `color.diff = always` (or you pipe `git diff --color=always | twig pager`), the parser strips incoming ANSI escapes, re-parses the clean diff, and renders it in CharmTone with [syntax highlighting](./10-syntax-highlighting.md).
+- **Combined merge diffs**: multi-parent combined diffs (`diff --cc`) open interactively in the TUI on a terminal and pass back raw and unpainted when piped. In live worktree mode, unmerged conflict paths show the working-tree file directly, conflict markers included: there are no two clean sides to compare, and resolving a conflict starts with reading it.
+
+---
+
+### configuration
+
+- **URL**: https://portforio.samouly.fun/twig/docs/configuration
+- **Section**: pipelines & config
+- **Summary**: Every option in twig.json, where it is loaded from, and which toggles write back to disk.
+
+No configuration file is required. To override defaults (context lines, split view, borderless chrome, staging mode, debounce timing), place a `twig.json` file in your config directory. Every key is optional; omitted keys keep their built-in defaults.
+
+---
+
+## config file discovery
+
+Twig resolves its config path in precedence order, stopping at the first source that applies:
+
+1. **`--config <path>`**: explicit CLI flag. A named path **must exist**; twig returns an error if the file is missing or unreadable.
+2. **`$TWIG_CONFIG`**: environment variable pointing to a JSON file, useful for per-repository `direnv` profiles or wrapper scripts. If the file does not exist, twig falls back to built-in defaults.
+3. **`$XDG_CONFIG_HOME/twig/twig.json`**: standard XDG path when `XDG_CONFIG_HOME` is set.
+4. **`$HOME/.config/twig/twig.json`**: fallback when `XDG_CONFIG_HOME` is unset.
+
+CLI flags (`-U`, `-w`, `--wrap`, `--line-numbers`, `--sidebar-width`, `--no-watch`) override the matching keys in `twig.json` for that invocation.
+
+---
+
+## default `twig.json`
+
+Every supported key with its built-in default:
+
+```json title="twig.json"
+{
+  "context": 3,
+  "ignore-whitespace": false,
+  "wrap": false,
+  "line-numbers": true,
+  "borderless": false,
+  "sidebar-width": 32,
+  "show-left-sidebar": false,
+  "show-right-sidebar": false,
+  "smooth-scroll": true,
+  "watch": true,
+  "follow": true,
+  "watch-debounce": 120,
+  "log-limit": 200,
+  "split-view": false,
+  "syntax": true,
+  "stage": true,
+  "stage-apply": "instant",
+  "discard-confirm": "line",
+  "side-labels": "text"
+}
+```
+
+---
+
+## complete reference
+
+All 19 keys in `twig.json`, their bounds, CLI overrides, and interactive keybindings:
+
+| Key | Type | Default | Valid values / bounds | CLI flag | Interactive key |
+| --- | --- | --- | --- | --- | --- |
+| `context` | `int` | `3` | `>= 0` (clamped at `0`) | `-U`, `--unified` | <kbd>c</kbd> cycles `0, 1, 3, 5, 8` *(session)* |
+| `ignore-whitespace` | `bool` | `false` | `true`, `false` | `-w`, `--ignore-whitespace` | <kbd>Z</kbd> *(session)* |
+| `wrap` | `bool` | `false` | `true`, `false` | `--wrap` | <kbd>w</kbd> *(persists; disables `split-view`)* |
+| `line-numbers` | `bool` | `true` | `true`, `false` | `--line-numbers` | - |
+| `borderless` | `bool` | `false` | `true`, `false` | *(config-only)* | - |
+| `sidebar-width` | `int` | `32` | `>= 10` cells, capped at `width / 2` | `--sidebar-width` | - |
+| `show-left-sidebar` | `bool` | `false` | `true`, `false` | - | <kbd>H</kbd> *(persists)* |
+| `show-right-sidebar` | `bool` | `false` | `true`, `false` | - | <kbd>L</kbd> *(persists)* |
+| `smooth-scroll` | `bool` | `true` | `true`, `false` | - | <kbd>m</kbd> *(persists)* |
+| `watch` | `bool` | `true` | `true`, `false` | `--no-watch` | - |
+| `follow` | `bool` | `true` | `true`, `false` | - | - |
+| `watch-debounce` | `int` | `120` | milliseconds; `0` uses `120`, non-zero clamped to `[10, 2000]` | - | - |
+| `log-limit` | `int` | `200` | `>= 1` commits | - | - |
+| `split-view` | `bool` | `false` | `true`, `false` | - | <kbd>v</kbd> *(persists; disables `wrap`)* |
+| `syntax` | `bool` | `true` | `true`, `false` | - | - |
+| `stage` | `bool` | `true` | `true`, `false` | - | - |
+| `stage-apply` | `string` | `"instant"` | `"instant"` \| `"select"` | - | - |
+| `discard-confirm` | `string` | `"line"` | `"line"` \| `"hunk"` \| `"file"` \| `"never"` | - | - |
+| `side-labels` | `string` | `"text"` | `"text"` \| `"glyph"` \| `"off"` | - | - |
+
+Unrecognised string values for `stage-apply`, `discard-confirm`, or `side-labels` fall back silently to their defaults instead of failing at start-up.
+
+---
+
+## live hot-reload & atomic persistence
+
+Edits to `twig.json` apply without restarting `twig`. While the TUI is running, twig polls the config file's stat signature every **1 s**. An outside edit reloads immediately, updates the panes, and flashes `config reloaded` in the footer.
+
+Five visual toggles persist automatically to `twig.json`:
+
+- <kbd>H</kbd>: `show-left-sidebar`
+- <kbd>L</kbd>: `show-right-sidebar`
+- <kbd>v</kbd>: `split-view` *(also sets `wrap` to `false`)*
+- <kbd>w</kbd>: `wrap` *(also sets `split-view` to `false`)*
+- <kbd>m</kbd>: `smooth-scroll`
+
+Every save writes indented JSON to a temp file (`.twig-*.json`) in the target directory, creates parent directories if needed, closes the file, and atomically renames it over `twig.json`. A concurrent process or reload tick never reads a truncated file.
+
+Inspection toggles stay **session-only** so quick checks never rewrite your defaults: <kbd>c</kbd> (`context`), <kbd>Z</kbd> (`ignore-whitespace`), <kbd>t</kbd> (tree vs flat file list), and <kbd>a</kbd> (all-changes document).
+
+> **FYI — pinned `twig pager` sessions never write `twig.json`**:
+> [`twig pager`](./08-git-pager-pipes.md) loads `twig.json` on start-up so your layout applies, but interactive toggles remain local to that session and are never saved back to disk.
+
+---
+
+## layout & workflow options in detail
+
+### `borderless`
+
+`"borderless": true` removes the box-drawing frame from every pane and separates adjacent panes with one blank column. Focused panes keep the full CharmTone palette; unfocused panes mute their item colours. Config-only, with no CLI flag.
+
+### `side-labels`
+
+In all-changes view (<kbd>a</kbd>), a partly staged file gets two blocks: one for the index and one for the working tree. `side-labels` sets how their file bands mark each side:
+
+- `"text"` *(default)*: appends a readable suffix, e.g. `── semi.txt · staged` and `── semi.txt · unstaged`.
+- `"glyph"`: appends one character (`▲` for staged/index, `◆` for unstaged/worktree), handy in narrow terminals.
+- `"off"`: leaves the filename alone.
+
+### `stage`
+
+`"stage": true` (default) enables the line, hunk, and file staging cursor in the diff pane. Set `"stage": false` for a read-only diff pane where <kbd>j</kbd> and <kbd>k</kbd> scroll the viewport directly.
+
+### `stage-apply`
+
+Controls when a staging action writes to git's index:
+
+- `"instant"` *(default)*: <kbd>space</kbd> stages or unstages immediately (like `git add -p`); <kbd>z</kbd> reverses it.
+- `"select"`: <kbd>space</kbd> marks lines, hunks, or files as pending without touching the index yet. Press <kbd>enter</kbd> to apply all pending marks in one pass, or <kbd>esc</kbd> to clear them.
+
+### `discard-confirm`
+
+Smallest <kbd>x</kbd> discard scope that opens the scrollable confirmation preview before modifying your working tree:
+
+| Value | Prompts before discarding | Applies immediately |
+| --- | --- | --- |
+| `"line"` *(default)* | Single lines, hunks, and whole files | - |
+| `"hunk"` | Hunks and whole files | Single lines |
+| `"file"` | Whole files only | Single lines and hunks |
+| `"never"` | Nothing | Every scope |
+
+> **WARN — discards re-verify lines at write time**:
+> Even with `"discard-confirm": "never"`, twig re-checks the target lines right before writing so a file modified concurrently on disk is refused instead of half-applied. Reversible discards stay on the <kbd>z</kbd> undo stack.
+
+See [live watch & follow](./07-live-watch-follow.md) for `watch`, `follow`, and `watch-debounce`, and [syntax highlighting](./10-syntax-highlighting.md) for `syntax`.
+
+---
+
+### syntax highlighting
+
+- **URL**: https://portforio.samouly.fun/twig/docs/syntax-highlighting
+- **Section**: under the hood
+- **Summary**: A 64-bit-state incremental line scanner across 69 languages, painted in CharmTone with zero hot-path allocations.
+
+Highlighting runs from a built-in scanner inside twig's single binary: no external tools, no grammar files on disk, and no regex engine. Set `"syntax": false` in [`twig.json`](./09-configuration.md) to revert to the plain diff wash, try it in [the live wasm workbench](landing://#demo), or pipe coloured diffs from the shell with `twig --color always --patch | less -R`.
+
+---
+
+## tokens, not a parse tree
+
+A diff only needs keywords told from identifiers, literals from punctuation, comments from code, and keys from values. Before writing a custom scanner, two existing engines were measured:
+
+| Engine | Footprint | Mid-file resume | Native Go / cgo |
+| --- | --- | --- | --- |
+| **twig scanner** | **~256 KB** | Yes (64-bit state word) | Pure Go, zero cgo |
+| Chroma | 2.18 MB | No (cannot resume mid-file) | Pure Go |
+| tree-sitter | 6.7 MB | Incremental parse tree | Requires cgo |
+
+Twig follows the incremental line-state model of Reps, Teitelbaum, and Demers (TOPLAS 1983), the same principle behind VS Code's Monarch tokeniser and `micro`'s highlighter:
+
+- **One 64-bit `State` word** carries everything a line boundary needs at zero extra per-row RAM (it only lives while scanning a file, never stored per line): open string rule, triple-quote flag, raw-string delimiter/hash/quote count, multi-dollar interpolation level, multiline string interpolation nesting depth, doc-comment flag, primary and secondary block-comment nesting depth (up to 7), YAML indented block-scalar level, markup tag and CDATA state, preprocessor line continuation, open-heredoc flag, and a 4-mode JSX state machine with a 2-frame return stack for JSX nested inside `{expressions}`.
+- **Zero hot-path allocations**: language tables are plain read-only strings prepared lazily on first use (behind an inlined `atomic.Bool` fast path), indexed by a 256-byte per-language `dispatch` table, a 256-byte `identContTable`, a per-first-byte `wordLenMask` length filter, flat open-addressed keyword slices (`wordTab`), and AVX2-accelerated `strings.Index` / `strings.IndexByte` fast paths for comments and plain strings. Scanning a line allocates zero bytes, and painting in the diff viewer uses an 8-byte pointer-backed `Styles` handle, precomputed ANSI wrappers (with inline tab expansion and background padding), and stack-allocated boundary buffers.
+- **32-bit packed tokens & base-anchored windows**: each token in `syntax.Index` packs into one `uint32` (**14 bits** start offset, **14 bits** length, **4 bits** token class — supporting offsets and lengths up to **16,383 bytes**), indexed by `(side, lineNumber)` relative to each side's first indexed line so a 512-line window past line 1,000,000 costs only a few kilobytes of RAM.
+
+---
+
+## token classes & charmtone palette
+
+Every language maps onto 14 non-`Plain` token classes (`Plain` inherits the diff row's default wash). Colours come from Charm's CharmTone palette (`charm.land/tone`), checked for contrast across all three diff surfaces:
+
+| Token class | Role | CharmTone colour | Hex |
+| --- | --- | --- | --- |
+| `Keyword` | Control flow, declarations, directives, CSS `@at-rules`, LaTeX `\commands` | Guppy | `#7272FF` |
+| `Key` | Object keys, mapping keys, CSS properties, markup attributes | Guppy | `#7272FF` |
+| `Type` | Types, classes, interfaces, package-qualified types | Salt | `#F7F6FB` |
+| `Function` | Function definitions, calls, and Rust macros (`println!`) | Sardine | `#4FBEFE` |
+| `Boolean` | `true` / `false` (and PowerShell `$true` / `$false`) literals | Sardine *(bold)* | `#4FBEFE` |
+| `String` | Quoted, multi-line, raw, byte/C-string, and YAML block-scalar literals | Yam | `#FFB587` |
+| `Number` | Numeric literals, type suffixes (`100u64`), C++ digit separators (`1'000`), CSS units (`12px`) | Bok | `#68FFD6` |
+| `Constant` | `nil` / `null`, atoms (`:ok`), `$vars`, CSS `#hex` / `--vars`, shouted constants | Bok | `#68FFD6` |
+| `Escape` | Full escape sequences (`\n`, `\xHH`, `\uHHHH`, `\UHHHHHHHH`, `\u{...}`, `\033`, `''`) and format specs (`:.2f`) | Bok | `#68FFD6` |
+| `Tag` | HTML, XML, and JSX element names, decorators (`@pytest.mark.skip`), Rust lifetimes (`'a`) and `#[attr]` markers | Orchid | `#AD6EFF` |
+| `Comment` | Ordinary line and block comments (including D `/+ +/` and Lua `--[==[`) | Oyster | `#858392` |
+| `Doc` | Doc comments (`///`, `//!`, `/** ... */`, `{-| ... -}`) | Oyster | `#858392` |
+| `Operator` | Operators | Salmon | `#FF7F90` |
+| `Punct` | Brackets, braces, separators, and interpolation delimiters (`${`, `#{`, `\(`) | Zest | `#E8FE96` |
+
+Diff backgrounds sit under token foregrounds without clobbering them:
+
+- **Context rows**: `Pepper`.
+- **Additions**: `Spinach` line wash; bold tokens on `Gator` for changed-word highlights.
+- **Deletions**: `Toast` line wash; bold tokens on `Steak` for changed-word highlights.
+
+---
+
+## embedded languages & tricky syntax
+
+`Builder` — the stateful file-level tokeniser that walks a diff line by line — keeps per-side embedded region state alongside the 64-bit line state so multi-language files stay readable across hunk lines:
+
+- **`<script>` and `<style>` blocks**: in HTML, Vue, and Svelte files, `<script>` switches to JavaScript by default, TypeScript when `lang="ts"` / `"tsx"` / `"mts"` / `"cts"` or `type="text/typescript"` is set, and JSON when `type="application/json"` / `"application/ld+json"` / `"importmap"` is set; `<style>` switches to CSS (including `scss`, `sass`, `less`, `styl`). Single-line embeds (`<style>.a { color: red }</style>`), multi-line `<script\n setup\n lang="ts"\n>` opening tags, multi-line self-closing tags, multiple embeds on one line, and closing lines with code before `</script>` all highlight cleanly, while commented-out tags (`<!-- <script> -->`), lookalike tags (`</scripting>`), partial attribute names (`data-type`), and quoted `>` / `/>` inside attributes never falsely trigger or close a region.
+- **Template expressions**: HTML and Vue scan `{{ ... }}` mustaches as JavaScript (skipping nested `{ ... }` objects and quoted strings); Vue also scans `:attr`, `@attr`, `#attr`, and `v-*` directive attribute values as JavaScript; Svelte has its own dedicated table scanning single-brace `{count + 1}` text expressions, `disabled={loading}` / `{id}` attribute expressions, and `{#if}` / `{:else}` / `{/if}` / `{@html}` control blocks; and Elixir EEx / Phoenix HEEx templates (`.eex`, `.heex`) have their own HTML-with-Elixir table for `<%= ... %>`, `<% ... %>`, and `<%# ... %>` comments.
+- **PHP islands**: `.php` files start in HTML (`phpPageLang`) and switch to the PHP scanner inside both `<?php ... ?>` and short-echo `<?= ... ?>` tags — single-line, multi-island, multi-line, or directly inside open HTML attribute strings (`<a href="<?= $a ?>/<?= $b ?>">`) — while ignoring `?>` inside PHP quoted strings, block comments, and heredocs.
+- **Markdown code fences & safe emphasis**: triple (or 4+ backtick / tilde) fences switch to the language matching the info tag (with full heredoc tracking inside fenced shell/Ruby/PHP blocks) and return to Markdown at the matching closer, while CommonMark inline code spans (`` `code` ``, ```` ```inline``` ````) never open false fences. Inline `***bold italic***`, `**bold**`, `*italic*`, `___bold italic___`, `__bold__`, and `_italic_` skip inline backtick spans and only highlight when properly bounded, so `snake_case_names`, bullet lists (`* item`), and multiplication (`2 * 3` / `a*b*c`) stay clean.
+- **String interpolations (single-line & multi-line) & format specifiers**: JS/TS template literals (`` `${expr}` ``), Python f-strings (`f"{x:.2f}"` with `{{`/`}}` escapes), C# interpolated / verbatim / multi-dollar raw strings (`$"{x}"`, `$@"..."`, `$$"""{{x}}"""`), Ruby/Crystal/Elixir (`#{expr}`), Swift (`\(expr)`), Shell/Dockerfile/PowerShell (`${VAR}`, `${#arr[@]}`, `${path##*/}`, `$(cmd)`, `$var`), PHP (`$var`, `{$obj->prop}`), Perl/Kotlin/Dart/Groovy (`$var`, `${expr}`), and Nix (`''${expr}''`) highlight real code inside interpolations — even across line breaks — while `printf` format verbs (`%+v`, `%02d`, `%.2f`, `%w`, `%(name)s`, `%%`) and Rust `format!` placeholders (`{}`, `{name:?}`, `{0:08x}`, `{{`/`}}`) highlight as `Escape` inside strings without false-matching prose (`50% done`) or JSON literals (`"{ \"a\": 1 }"`).
+- **Heredoc FIFO queues**: shell, Dockerfile, Ruby, PHP, Perl, and HCL push per-file terminators onto a per-side FIFO queue (up to **8 slots**), supporting spaces after `<<` (`cat << EOF`, `cat <<- 'EOF'`), file-descriptor prefixes (`0<<EOF`), arithmetic parens before a heredoc (`if (( n > 0 )); then cat << EOF`), hyphenated words (`<<END-OF-FILE`), Ruby/Perl backtick heredocs (`` <<`CMD` ``), PHP 7.3+ lowercase delimiters and trailing expressions on closing lines (`EOT . "!"; ?>`), leading underscores (`<<_EOF`), Windows CRLF endings, multiple heredocs on one line, and live interpolation inside unquoted heredoc bodies while keeping single-quoted/escaped heredocs raw and honouring HCL's `$${` escape.
+- **Raw strings & special literals**: Rust `r"..."`/`r#"..."#`/`br#"..."#`/`cr#"..."#`/`b"..."`/`c"..."`/`b'x'`/`r#ident`, Python `r`/`f`/`b`/`u`/`rf`/`rb` strings, Swift `#"..."#` and multi-line `#"""..."""#`, C# `@"..."` and 3+-quote `""""...""""`, Lua `[==[...]==]`, C++ `R"delim(...)delim"` (plus `LR"`, `uR"`, `UR"`, `u8R"`) and `1'000'000` digit separators, PostgreSQL `$$...$$` / `$tag$...$tag$` dollar-quoted strings, Nim `r"..."`/`r"""..."""`, Kotlin raw triple strings `"""..."""`, SQL/Fortran/YAML/PowerShell doubled-quote escapes (`'it''s'`), Shell ANSI-C `$'...'` strings, YAML `|` / `>` indented block scalars (`---`, `...`, `&anchor`, `*alias`, `!!tag`), HTML/XML character entities (`&amp;`, `&#x20;`), and XML `<![CDATA[...]]>`.
+- **Nested & secondary block comments**: nesting languages (Rust, Kotlin, Swift, Scala, Dart, Haskell, Elm, OCaml, Julia, D, Nim, Common Lisp `#| ... |#`, F#, PureScript) track depth up to **7**, D also nests secondary `/+ ... +/` comments, Lua tracks levelled `--[==[ ... ]==]` block comments, and Ruby (`=begin`…`=end`) and Perl POD (`=pod`/`=head1`…`=cut`/`=end`) track line-start documentation blocks.
+- **JSX & regex disambiguation**: JS/JSX and TSX run a 4-mode state machine (`modeJS`, `modeTag`, `modeChildren`, `modeExpr`) with 4-bit nesting depth (up to 15), a 2-frame return stack for JSX nested inside `{expressions}` and prop values, `//` and `/* ... */` comments inside tags, multiline string attributes, TypeScript generic JSX tags (`<List<() => void> />`), and line-comment preservation of the "expression may start here" flag so `return <div />` and `const re = // note\n /foo/g` both highlight accurately.
+
+---
+
+## practical limits & honest non-goals
+
+A fast line scanner trades away full type-checked AST context on purpose and caps pathological inputs so highlighting never stalls a scroll frame:
+
+- **Length & size caps**: lines over **2,048 bytes** stay plain (skipping minified bundles while covering long HTML, SQL, JSX, and struct-tag lines well inside the 16,383-byte packed token cap). Single files over **50,000 rows** — both paged and resident parsed diffs — switch automatically to **windowed highlighting** (base-anchored 512-line chunks warmed by a 128-line lookback, costing only a few kilobytes even past line 1,000,000) instead of dropping colour, and aggregate commits check each file segment's own size so one giant lockfile never disables syntax highlighting for the small code files beside it. The syntax cache holds at most **16 entries**, **8 MiB per entry**, and **32 MiB total** (see [architecture & speed](./11-architecture.md)).
+- **Shebang detection everywhere**: the TUI diff viewer, the CLI `--color always --patch` renderer, the docs compiler, and the browser WASM workbench all fall back to line-1 shebang detection (`python`, `node`/`nodejs`/`deno`/`bun`, `ts-node`/`tsx`, `ruby`, `lua`/`luajit`, `perl`, `php`, `awk`/`gawk`/`mawk`, `pwsh`, `elixir`, `julia`, `Rscript`, `crystal`, `raku`, `tclsh`/`wish`, and `sh`/`bash`/`zsh`/`dash`/`fish`/`ksh`/`ash`/`mksh` — including versioned names like `ruby3.2`, `lua5.4`, `perl5`, and `node20`) for extensionless scripts.
+- **Hunk gaps**: paged diffs fast-forward scanner state across skipped source lines between hunks (up to 4,096 lines) so mid-comment and mid-string hunks stay accurate; small resident diffs without full-file context reset scanner state across hunk boundaries so an unclosed block in an earlier hunk never bleeds into a later hunk.
+
+> **FYI — constructs a scanner still deliberately leaves plain**:
+> Where an edge case needs a full grammar parser or type checker, twig degrades cleanly to plain text rather than guessing wrong:
+>
+> - Crystal `%w(...)` / Ruby `%q[...]` arbitrary-delimiter percent literals
+> - Semantic symbol classification that requires cross-file type resolution (such as telling a lowercase type alias from a variable without a declaration keyword)
+
+---
+
+## all 69 language tables
+
+`internal/syntax/langs.go` ships **69 language tables** (including separate tables for pure PHP code/fences vs `.php` HTML pages, Elixir vs `.eex`/`.heex` templates, Vue vs Svelte components, and dedicated Dockerfile, Makefile, and CMake tables). Anything outside this list keeps the plain diff wash.
+
+<details>
+<summary>complete 69-language reference (extensions, exact filenames, and markdown fence tags)</summary>
+
+| # | Language | Extensions | Exact filenames | Markdown fence tags |
+| ---: | --- | --- | --- | --- |
+| 1 | `go` | `.go` | - | `go`, `golang` |
+| 2 | `rust` | `.rs` | - | `rust`, `rs` |
+| 3 | `python` | `.py`, `.pyi`, `.pyw`, `.bzl`, `.bazel`, `.star` | `BUILD`, `BUILD.bazel`, `WORKSPACE`, `WORKSPACE.bazel`, `SConstruct`, `SConscript` | `python`, `py` |
+| 4 | `javascript` | `.js`, `.jsx`, `.mjs`, `.cjs` | - | `js`, `javascript`, `jsx`, `mjs`, `cjs` |
+| 5 | `typescript` | `.ts`, `.mts`, `.cts` | - | `ts`, `typescript`, `mts`, `cts` |
+| 6 | `tsx` | `.tsx` | - | `tsx` |
+| 7 | `c` | `.c`, `.h` | - | `c`, `h` |
+| 8 | `cpp` | `.cc`, `.cpp`, `.cxx`, `.hpp`, `.hh`, `.hxx`, `.ino` | - | `cpp`, `c++`, `cc`, `cxx`, `hpp` |
+| 9 | `java` | `.java` | - | `java` |
+| 10 | `csharp` | `.cs` | - | `cs`, `csharp`, `c#` |
+| 11 | `ruby` | `.rb`, `.rake`, `.gemspec` | `Gemfile`, `Rakefile`, `Vagrantfile`, `Podfile`, `Fastfile`, `Brewfile` | `ruby`, `rb`, `rake` |
+| 12 | `php` *(code)* | *(embedded in `<?php ... ?>` / `<?= ... ?>`)* | - | `php` |
+| 13 | `php` *(page)* | `.php` | - | - |
+| 14 | `shell` | `.sh`, `.bash`, `.zsh`, `.fish`, `.ksh` | `.gitignore`, `.gitattributes`, `.dockerignore`, `.env`, `.env.*`, `.bashrc`, `.bash_profile`, `.zshrc`, `.zprofile`, `.profile` | `sh`, `bash`, `shell`, `zsh`, `fish`, `ksh`, `console`, `dotenv`, `env`, `gitignore` |
+| 15 | `dockerfile` | `.dockerfile` | `Dockerfile`, `Containerfile`, `Dockerfile.*`, `Containerfile.*` | `dockerfile`, `docker` |
+| 16 | `makefile` | `.mk`, `.mak` | `Makefile`, `makefile`, `GNUmakefile`, `Makefile.*`, `Justfile`, `justfile` | `makefile`, `make`, `mk` |
+| 17 | `cmake` | `.cmake` | `CMakeLists.txt` | `cmake` |
+| 18 | `lua` | `.lua` | - | `lua` |
+| 19 | `sql` | `.sql` | - | `sql` |
+| 20 | `json` | `.json`, `.jsonc`, `.jsonl`, `.ndjson`, `.webmanifest` | `.eslintrc`, `.prettierrc`, `.babelrc`, `.swcrc` | `json`, `jsonc`, `jsonl`, `ndjson` |
+| 21 | `yaml` | `.yml`, `.yaml` | - | `yaml`, `yml` |
+| 22 | `toml` | `.toml` | `Cargo.lock` | `toml` |
+| 23 | `html` | `.html`, `.htm`, `.xhtml` | - | `html`, `htm` |
+| 24 | `vue` | `.vue` | - | `vue` |
+| 25 | `svelte` | `.svelte` | - | `svelte` |
+| 26 | `css` | `.css`, `.scss`, `.sass`, `.less` | - | `css`, `scss`, `sass`, `less` |
+| 27 | `xml` | `.xml`, `.plist`, `.svg`, `.xsd`, `.xsl`, `.rss` | - | `xml`, `svg` |
+| 28 | `markdown` | `.md`, `.markdown`, `.mdown` | - | `markdown`, `md` |
+| 29 | `kotlin` | `.kt`, `.kts` | - | `kotlin`, `kt` |
+| 30 | `swift` | `.swift` | - | `swift` |
+| 31 | `scala` | `.scala`, `.sc` | - | `scala` |
+| 32 | `dart` | `.dart` | - | `dart` |
+| 33 | `groovy` | `.groovy`, `.gradle`, `.gvy` | `Jenkinsfile` | `groovy`, `gradle` |
+| 34 | `elixir` | `.ex`, `.exs` | - | `elixir`, `ex`, `exs` |
+| 35 | `heex` *(EEx/HEEx)* | `.eex`, `.heex` | - | `eex`, `heex` |
+| 36 | `erlang` | `.erl`, `.hrl` | - | `erlang`, `erl` |
+| 37 | `haskell` | `.hs`, `.lhs` | - | `haskell`, `hs` |
+| 38 | `elm` | `.elm` | - | `elm` |
+| 39 | `ocaml` | `.ml`, `.mli` | - | `ocaml`, `ml` |
+| 40 | `clojure` | `.clj`, `.cljs`, `.cljc`, `.edn` | - | `clojure`, `clj` |
+| 41 | `zig` | `.zig` | - | `zig` |
+| 42 | `r` | `.r` | - | `r` |
+| 43 | `julia` | `.jl` | - | `julia`, `jl` |
+| 44 | `perl` | `.pl`, `.pm`, `.t` | - | `perl`, `pl` |
+| 45 | `powershell` | `.ps1`, `.psm1`, `.psd1` | - | `powershell`, `ps1`, `pwsh` |
+| 46 | `asm` | `.s`, `.asm`, `.nasm` | - | `asm`, `nasm` |
+| 47 | `solidity` | `.sol` | - | `solidity`, `sol` |
+| 48 | `proto` | `.proto` | - | `proto`, `protobuf` |
+| 49 | `graphql` | `.graphql`, `.gql` | - | `graphql`, `gql` |
+| 50 | `hcl` | `.tf`, `.tfvars`, `.hcl`, `.nomad` | - | `hcl`, `terraform`, `tf` |
+| 51 | `nix` | `.nix` | - | `nix` |
+| 52 | `ini` | `.ini`, `.cfg`, `.conf`, `.properties` | - | `ini`, `conf`, `cfg`, `properties`, `gitconfig` |
+| 53 | `d` | `.d`, `.di` | - | `d`, `di` |
+| 54 | `nim` | `.nim`, `.nims`, `.nimble` | - | `nim` |
+| 55 | `crystal` | `.cr` | - | `crystal`, `cr` |
+| 56 | `objc` | `.m`, `.mm` | - | `objc`, `objective-c` |
+| 57 | `cuda` | `.cu`, `.cuh` | - | `cuda`, `cu`, `cuh` |
+| 58 | `fortran` | `.f`, `.f90`, `.f95`, `.f03`, `.f08`, `.for` | - | `fortran`, `f90`, `f95` |
+| 59 | `latex` | `.tex`, `.sty`, `.cls` | - | `latex`, `tex` |
+| 60 | `verilog` | `.v`, `.sv`, `.svh`, `.vh` | - | `verilog`, `systemverilog`, `sv`, `svh` |
+| 61 | `awk` | `.awk` | - | `awk` |
+| 62 | `tcl` | `.tcl`, `.tk`, `.exp`, `.itcl` | - | `tcl` |
+| 63 | `batch` | `.bat`, `.cmd` | - | `batch`, `bat`, `cmd` |
+| 64 | `vim` | `.vim` | - | `vim`, `vimscript` |
+| 65 | `lisp` | `.scm`, `.lisp`, `.el` | - | `lisp`, `scheme`, `scm`, `cl`, `el`, `elisp` |
+| 66 | `fsharp` | `.fs`, `.fsi`, `.fsx` | - | `fsharp`, `f#`, `fs` |
+| 67 | `purescript` | `.purs` | - | `purescript`, `purs` |
+| 68 | `raku` | `.raku`, `.rakumod`, `.p6`, `.pl6`, `.pm6` | - | `raku` |
+| 69 | `nginx` | - | `nginx.conf` | `nginx` |
+
+</details>
+
+To add a language not listed here, see [adding a syntax language table](./12-development.md).
+
+---
+
+## changelog
+
+Below is a plain-English record of the major syntax-highlighting overhaul — every bug that was found, every new capability added, and how each fix works.
+
+### core scanner & state architecture
+
+- **Upgraded `State` (the per-line carry-over word) from 32 bits to 64 bits**
+  - *Why it was needed:* the old 32-bit state had completely run out of bits, which forced JSX nesting to cap out at 3 levels, dropped JSX context when a multiline comment or template string opened inside `{expr}`, and left no room for YAML block scalars, secondary comments, or multiline string interpolations.
+  - *How it was built:* widened `State` to a 64-bit integer. Because `State` only lives on the stack while scanning a file and is never stored per row, memory usage stayed identical while unlocking 15 levels of JSX nesting, a 2-frame return stack for JSX inside `{expressions}`, secondary block comments, YAML block-scalar indentation tracking, and multiline interpolation tracking.
+
+- **Fixed hunk-gap bleeding and mid-file state loss**
+  - *The bug:* when a diff jumped between two hunks (skipping untouched lines in between), an unclosed `/*` comment or raw string in hunk 1 bled straight into hunk 2 and painted real code as a comment. Meanwhile, in large paged diffs that *do* have the underlying file available, jumping into the middle of an existing block comment painted it as plain code.
+  - *The fix:* added `Builder.Reset` (which clears both sides' open state) and `Builder.SkipOld` / `Builder.SkipNew` / `Builder.SkipContext` (which advance scanner state through skipped lines without storing tokens). In `diffview`'s `buildIndex` (the function that builds a file's token index), paged diffs now fast-forward up to 4,096 skipped source lines via `File.SourceLine` (which reads any line of the old or new file on demand) to keep exact mid-file state, while small resident diffs reset cleanly across hunk headers so nothing bleeds across gaps.
+
+- **Fixed `Builder.Context` and `Builder.SkipContext` silently sharing mismatched embed state**
+  - *The bug:* `Builder.Context` (the method that tokenises an unchanged diff line shared by both sides of a file) checks whether the old side and new side are in the same state so it can scan the line once instead of twice. Previously it compared the embedded-region state *after* scanning the old side had already modified it. If the old side started inside `<script>` and closed it on that line, its post-scan state became empty — accidentally matching the new side's empty state and skipping the new side's scan, copying JS tokens onto an HTML line.
+  - *The fix:* snapshot both sides' embedded-region and heredoc state *before* scanning the old side, and only share tokens when the pre-scan states truly match.
+
+- **Removed unreachable dead code from the hot loops**
+  - *The issue:* `lineJS` (the main code scanner) still carried an unreachable HTML tag branch even though all markup languages route to `lineMarkup` (the dedicated HTML/XML/Vue/Svelte scanner), and `lineMarkup` carried a dozen unused local variables for features no markup language uses.
+  - *The fix:* stripped the unreachable markup code out of `lineJS` and trimmed `lineMarkup` down to only the locals markup languages actually need.
+
+---
+
+### bug fixes across languages & constructs
+
+- **JSX nesting, JSX inside `{expressions}`, tag comments, multiline attributes, and arrow generics**
+  - *The bugs:* closing an inner JSX tag (`<span>hi</span>` inside `<div>`) miscalculated depth and broke outer text mode; opening JSX inside `{items.map(x => <li />)}` or prop values (`footer={<Button />}`) couldn't return to the enclosing expression; `return <div />` failed because `return` wasn't recognised as allowing an expression after it; `//` and `/* ... */` comments inside JSX tags highlighted comment words as attribute keys; multiline quoted JSX attributes lost their string state; and TypeScript generic components with arrow functions (`<List<() => void> />`) closed the generic list early on the `>` inside `=>`.
+  - *The fixes:* fixed element depth counting in `openTag` (the helper that parses a JSX `<Tag>` opener), added a 2-frame return stack popped by `popElement` (the helper that closes an element and restores its parent mode), taught `exprOKAt` / `exprOKAfter` (the expression-position checks) about keywords like `return`/`yield`/`await`/`throw`/`case`, added full line/block comment and multiline string handling to `lineTag` (the JSX attribute scanner), preserved JSX state across multiline comments/strings inside `{expr}`, and taught `matchJSXGeneric` (the generic type-argument matcher) to skip quoted strings and `=>` arrows.
+
+- **Line comments wiping next-line regex and JSX detection**
+  - *The bug:* writing `const re = // note` followed by `/foo/g` on the next line (or putting a comment-only line between `=` and `/foo/g`) cleared the "expression can start here" flag, making `/foo/g` look like division instead of a regex literal. Similarly, `}` was accepted before a regex on the same line but not across a line break (`if (x) {}\n/re/g`).
+  - *The fix:* line comments now preserve the expression flag across comment-only lines, compute it from the code before a trailing comment (`src[:i]`), and `exprOKAfter` now treats `}` consistently with `exprOKAt`.
+
+- **Embedded regions (`<script>`, `<style>`, `<?php`, `<?=`, Markdown fences)**
+  - *The bugs:* commented-out tags like `<!-- <script> -->` still opened a JS embed; single-line embeds like `<p><?php echo $a; ?> <?php echo $b; ?></p>` only highlighted the first island and discarded any trailing HTML state; attributes containing `>` or `/>` (`<script title="a>b">`, `<script data-x="a/>b">`) broke tag boundaries or falsely triggered self-closing; closing lines with code before the end tag (`var x = 1; </script>`, `echo $x; ?>`) painted the code as HTML; PHP strings containing `"?>"` prematurely closed the PHP region; PHP short echo tags `<?= ... ?>` weren't recognised; `<script type="application/json">` stayed JS; and heredocs inside Markdown shell/Ruby/PHP fences never closed.
+  - *The fixes:* rebuilt host scanning around a single loop (`scanHostFrom`) that picks the leftmost uncommented embed on each line, uses quote-aware tag-end scanning (`findTagEnd`), respects PHP strings/comments/heredocs before closing on `?>` (`findEmbedClose`), highlights code before a closing tag on mixed closing lines, adds `<?=` and `<script type="application/json">` / `importmap`, and attaches a `heredocSet` to every open embedded region so heredocs inside Markdown fences work identically to standalone files.
+
+- **HTML / XML bare `<`, `<!DOCTYPE>`, and `<![CDATA[`**
+  - *The bug:* any bare `<` in prose (`<p>if a < b</p>`) unconditionally switched `lineMarkup` into attribute mode, turning subsequent prose words (even across lines) into attribute keys until a `>` appeared. `<!DOCTYPE html>` painted `DOCTYPE` as an attribute key, and `<![CDATA[...]]>` was parsed as tags.
+  - *The fix:* `lineMarkup` now enters tag mode only when `<` is followed by a real tag name, `/tag`, `!name`, or `?name`, keeping bare `<` as an operator; `<!DOCTYPE` and `<?xml` highlight as keywords; XML namespaced tags (`<svg:path>`) stay one tag; and `<![CDATA[...]]>` highlights cleanly as a string block across one or many lines.
+
+- **Heredoc spaces after `<<`, leading underscores, Windows CRLF, and unquoted interpolation**
+  - *The bugs:* `parseHeredoc` (the heredoc opener parser) rejected whitespace between `<<` and the delimiter word, so standard POSIX shell `cat << EOF` and `cat <<- 'EOF'` failed completely; bare delimiters starting with `_` (`<<_EOF`) were rejected; `heredocSlot.closes` (the terminator matcher) didn't strip trailing `\r` so CRLF diffs never closed heredocs; and unquoted heredoc bodies ignored `$VAR` / `#{expr}` / `${y}` interpolations.
+  - *The fixes:* allowed spaced delimiters (quoted/escaped of any case, or conventional uppercase terminators like `EOF`/`END_SQL`, while still rejecting bit-shifts like `a << b` and `1 << N`), allowed leading `_`, stripped trailing `\r` when matching terminators, and wired unquoted heredoc bodies into `appendString` so variables and interpolations highlight while single-quoted/escaped heredocs (`<<'EOF'`, `<<\EOF`, `<<<'EOT'`) stay raw.
+
+- **String interpolation & quote edge cases (Shell, C#, Python, SQL, Fortran, YAML, PowerShell)**
+  - *The bugs:* Shell single quotes wrongly treated `\` as an escape (`'C:\path\'` broke); Shell double-quoted command substitutions with nested quotes (`"$(echo "nested")"`) closed the outer string early; a lone apostrophe inside Shell brace expansion (`"${VAR:-don't}"`) caused `scanInterpClose` (the balanced-delimiter finder) to eat past `}` looking for a closing quote; C# verbatim interpolated strings (`$@"hi {ok ? "yes" : "no"}"`) closed early on `"yes"`; C# multi-dollar raw strings (`$$"""..."""`) still parsed single `{}` instead of requiring `{{}}`; and SQL/Fortran/YAML/PowerShell doubled-quote escapes (`'it''s'`) split into two strings (while SQL `'C:\'` broke on `\` escapes).
+  - *The fixes:* made Shell single quotes strictly raw; split Shell interpolation (`interpShell`) so `scanString` steps over both `${...}` and `$(...)`; changed `scanInterpClose` to skip inner quotes only when a matching closing quote exists before the end of the line (via `findQuoteClose`); taught `scanRaw` (the raw-string terminator scanner) to step over `{...}` and `{{...}}` interpolations in C# verbatim and multi-dollar raw strings; stored the leading `$` count of `$$"""` in `State` so N-brace interpolation works across lines; and added `DoubleEscape` to `StringRule` so `''` / `""` highlight as `Escape` inside a single uninterrupted string.
+
+- **Markdown `snake_case`, bullet lists, and multiplication**
+  - *The bug:* Markdown previously listed `*` and `_` as ordinary string quotes, which caused every `snake_case_identifier` in prose to highlight `_case_` as a string, and every `* bullet item` or `2 * 3` to paint the rest of the line as a string.
+  - *The fix:* removed `*` and `_` from Markdown's string rules and replaced them with `scanMarkdownEmph` (a bounded emphasis scanner) that only highlights `*italic*`, `**bold**`, `_italic_`, and `__bold__` when they open and close cleanly on the same line without touching identifiers, spaces after `*`, or math.
+
+- **Go package-qualified types, shouted constants, and JS/TS ternary + object literals**
+  - *The bugs:* any capitalized field access (`m.Width`, `f.Additions`) was mis-painted as a `Type`, while fixing that initially missed variadic parameters (`...diff.Line`), type aliases (`type A = diff.File`), return tuples (`(diff.File, error)`), type assertions (`x.(diff.File)`), generic args (`Set[diff.File]`), and directional channels (`chan<- diff.File`); all-underscore names (`__`, `_1`) and non-ASCII lowercase names (`über`, `привет`) were mis-classified as shouted `Constant`s; and in JS/TS, ternaries containing object literals (`ok ? { foo: 1 } : { bar: 2 }`) suppressed `foo` as a key and closed the ternary on `foo:` instead of the outer `:`.
+  - *The fixes:* required at least one ASCII uppercase letter and zero lowercase/non-ASCII bytes for shouted constants in `classify` (the identifier classifier); expanded `isDotType` (the context checker for `pkg.Type` vs `obj.Field`) to cover all Go type positions while keeping field accesses plain; and replaced the flat ternary counter with a brace-depth stack so `:` inside `{ ... }` highlights object keys normally without ending an enclosing ternary.
+
+- **Dead, unmatchable, and duplicated language-table keywords**
+  - *The bugs:* Clojure and Lisp listed hyphenated and suffixed keywords (`if-let`, `when-not`, `define-syntax`, `syntax-rules`, `return-from`, `set!`, `let*`) without enabling hyphen or suffix scanning, making them dead; Crystal's `as?` and R's `data.frame` could never match; PowerShell's `$true` / `$false` / `$null` were intercepted by `$var` scanning before the word table was ever checked; and several tables had duplicate or overlapping entries (`unless` twice in Perl, `doseq` twice in Clojure, `nullptr` in C++, `void` in D, `true`/`false` in F#, type keywords in Fortran/Solidity/Verilog), while `Words()` forgot to count `Bools`.
+  - *The fixes:* enabled `Hyphen` and a `LitWordSuffix` identifier-suffix flag (`!`, `?`, `*`) on Clojure, Lisp, and Crystal; removed unmatchable `data.frame`; checked the language word table inside `$var` scanning so PowerShell `$true`/`$false` highlight as bold `Boolean` and `$null` as `Constant`; deduplicated every table; and included `Bools` in `Words()`.
+
+---
+
+### next-level language accuracy features
+
+- **Full escape-sequence highlighting (`escapeLen`)**: strings now highlight complete `\xHH`, `\uHHHH`, `\UHHHHHHHH`, `\u{...}`, and octal `\033` escape sequences instead of stopping after the first two bytes.
+- **Multiline string interpolations**: template literals and multiline interpolated strings (JS/TS `` `${\n ... \n}` ``, Python `f"""{\n ... \n}"""`, C# `$"""..."""` / `$$"""..."""`, Swift `"""\(...\n...)"""`, Nix `''${...}''`, Kotlin, Dart, Elixir) now keep full code highlighting across line breaks and cleanly resume the surrounding string when the closing brace or paren arrives.
+- **First-class Rust highlighting**: added Rust macros (`println!`, `vec!`), character literals (`'x'`, `'\n'`), lifetimes (`'a`, `'static`, `'_`), attributes (`#[derive(...)]`, `#![allow(...)]`), and byte/C-string literals (`b"..."`, `b'x'`, `c"..."`, `cr#"..."#`).
+- **First-class CSS highlighting**: stopped painting pseudo-class selectors (`a:hover`, `div:first-child`) as property keys via `keyFollowsCSS` (a CSS-aware colon check), and added `@at-rule` keywords (`@media`, `@keyframes`, `@layer`), `#RGB`/`#RRGGBB`/`#RRGGBBAA` hex colours, `--custom-properties`, and CSS numeric units (`12px`, `1.5rem`, `100vh`, `50%`, `120ms`, `2fr`).
+- **Dedicated Svelte, Dockerfile, Makefile, and CMake tables**: split Svelte from Vue so `.svelte` files get single-brace `{count + 1}`, `disabled={loading}`, `{id}` shorthand, and `{#if}`/`{:else}`/`{/if}`/`{@html}` blocks without mis-highlighting literal `{braces}` in `.vue` prose; split `Dockerfile` / `Containerfile` (`Dockerfile.*`), `Makefile`, and `CMakeLists.txt` / `.cmake` out of `shellLang` into their own accurate tables.
+- **Dotted decorators, generic function calls/declarations, C++14 digit separators, numeric suffixes, and more**: supported chained decorators (`@pytest.mark.parametrize`) and enabled decorators across Python, TypeScript, Java, Kotlin, Swift, Dart, Scala, Groovy, and Elixir; taught `classify` (the identifier classifier) to recognise generic functions and calls (`fn f<'a>()`, `function f<T>()`, `Map[T any]()`) as `Function`; added C++14/CUDA single-quote digit separators (`1'000'000`, `0xDEAD'BEEF`); added standard numeric suffixes (`100u64`, `3.14f32`, `10n`, `42ULL`, `1i`, `2j`) and strict `0b`/`0o` scanning; added Python `r`/`f`/`b`/`u`/`rf`/`rb` strings, D `/+ +/` nested comments, Lua levelled `--[==[...]==]` comments, YAML `|` / `>` block scalars, LaTeX `\commands`, Objective-C `@directives` and `@"..."` strings; expanded `shebang` recognition to 16+ interpreter families; and synced Markdown fence aliases across the scanner and docs builder.
+
+---
+
+### diff viewer, CLI, and WASM integration fixes
+
+- **Fixed silent search-match corruption during mouse selection**
+  - *The bug:* `spansFor` (the helper in `diffview` that returns a single line's search matches) returned a sub-slice sharing the backing array of `m.matches`. When the user dragged a mouse text selection while a search was active, appending the temporary selection span onto `spans` overwrote the next search match in `m.matches` in place.
+  - *The fix:* changed `spansFor` to return a three-index slice (`m.matches[i:j:j]`), capping its capacity so appending a selection always allocates its own tiny slice instead of mutating `m.matches`.
+
+- **Fixed split-view context lines ignoring per-side tokens**
+  - *The bug:* `Builder.Context` already stores separate `Old` and `New` tokens whenever a multiline comment or string diverges between the old and new versions of a file, but `diffview`'s `tokens` lookup always read `idx.Old(l.Old)` — even when painting the right (new-file) column in split view.
+  - *The fix:* passed the active column side into `tokens` so split view renders the left column from `Old` tokens and the right column from `New` tokens.
+
+- **Fixed wrapped-note & headerless-commit search alignment and regex reindexing**
+  - *The bugs:* `appendRows` (the helper that maps diff lines to flat search indices) assumed `len(m.notes) + 1` pre-rows, ignoring wrapped note lines (`len(m.noteRows)`) and commits without a file header — shifting search highlights off by one or more rows. Separately, `indexAll` (which refreshes search matches when a streaming diff grows via `ExtendFile`) forgot active regex searches (`m.rx`) and fell back to literal substring matching, and `ClearSearch` didn't clear `m.rx`.
+  - *The fixes:* computed `base` from `len(m.noteRows)` plus the actual file-header presence, taught `indexAll` to rerun `scanRegex` when `m.rx` is active, and cleared `m.rx` in `ClearSearch`.
+
+- **Wired up shebang detection in the TUI, WASM workbench, and CLI**
+  - *The bug:* `diffview`'s `buildIndex` and the WASM workbench's `HighlightCode` both passed an empty first line (`""`) into `syntax.Detect`, leaving extensionless scripts like `#!/usr/bin/env python3` completely unhighlighted even though the detector already supported shebangs.
+  - *The fix:* lazily read line 1 whenever path/extension detection returns nothing (`detectSourceLang` / `firstSourceLine` in `diffview`, line 1 in `HighlightCode`, and hunk-1 inspection in `output.Patch`).
+
+- **Fixed the huge-commit cliff, added windowed highlighting for 50k+ files, and raised the line cap**
+  - *The bugs:* `indexFor` checked the total line count of the entire aggregate commit (`src.file.NLines() > 50,000`) instead of the individual file segment's length, so one huge lockfile disabled highlighting for every small code file in the same commit; single files over 50,000 lines got zero highlighting; and `syntaxMaxLine = 400` cut off normal long HTML/SQL/JSX lines.
+  - *The fixes:* checked segment length (`src.to - src.from`) in `indexFor`; added `windowIndexFor` / `buildWindowIndex` to highlight huge single paged files in bounded 512-line chunks (warmed with a 128-line lookback) on demand; and raised `syntaxMaxLine` to 2,048 bytes.
+
+- **Slashed diff-painting allocations and fixed O(T²) token lookups**
+  - *The bottleneck:* `styledTextSide` (the function that paints one diff row) searched a line's tokens from index 0 on every style boundary (quadratic per line) and invoked `lipgloss.Style.Render` on every individual token fragment; `View` and `hbar` re-rendered scrollbar glyphs on every row/column; and the WASM showcase rebuilt `styles.New()` on every `HighlightCode` call.
+  - *The fix:* precomputed exact ANSI SGR open/close sequences in `styles.Styles` (`WriteSyntax` / `WriteHighlight`, falling back to `lipgloss` only when a fragment contains tabs), replaced the repeated token search with a single forward cursor, hoisted scrollbar strings out of the render loops (rendering the horizontal scrollbar in 3 runs instead of `width` calls), and cached the WASM theme once via `sync.Once`.
+
+- **Added syntax highlighting to CLI `--color always --patch` output**
+  - *What was missing:* `output.Patch` (the non-TTY CLI patch formatter) previously wrapped lines in flat green, red, and cyan ANSI codes without using `internal/syntax`.
+  - *What was added:* `paintFile` now detects each file's language (including shebangs), scans hunks with `syntax.Builder` (resetting cleanly across hunk gaps), and paints tokens with CharmTone truecolor ANSI foregrounds while keeping diff signs (`+`/`-`), header dimming, cyan `@@` bands, and `StripANSI` round-tripping intact.
+
+---
+
+### deep audit round 2 — memory, rendering speed, and edge-case accuracy
+
+- **Eliminated 17 KB per-token stack copies and slashed row-painting allocations**
+  - *The bottleneck:* `styles.Styles` (the theme struct holding all pre-built Lip Gloss styles and ANSI tables) was roughly 17 KB wide and passed by value on every call to `WriteSyntax` and `WriteHighlight` (the helpers that paint individual syntax tokens), forcing `diffview`'s `styledTextSide` (the per-row painter) onto a ~35 KB stack frame. In addition, `padLine` (the helper that fills a diff line's background out to the viewport edge) re-parsed ANSI codes with `lipgloss.Width` and ran `lipgloss.Style.Render` on `strings.Repeat(" ", pad)` on every changed row, while `boundarySet` and `tokenBounds` (which merge word-diff, search, and token cut points) allocated heap slices per row.
+  - *The fix:* turned `Styles` into an 8-byte pointer wrapper around an immutable `theme` struct (zero API changes for callers); expanded tabs to 4 spaces directly inside `WriteSyntax` and `WriteHighlight` instead of falling back to Lip Gloss; added `WritePad` and `PadSyntax` (zero-alloc background padding from a static 256-space constant); added a fast ASCII display-width pass so unified diff rows paint tokens and trailing padding into one pre-sized `strings.Builder`; and backed `boundarySetInto` with a stack-allocated `[64]int` scratch array.
+
+- **Fixed windowed syntax RAM blowup past line 550k, upgraded token packing to 14-bit offsets, and moved `Index` to geometric non-copying slabs**
+  - *The bugs & bottlenecks:* `side` (the per-side line table inside `syntax.Index`) previously allocated dense slices from line 1 up to the highest line number, so a 512-line syntax window scrolled past line 550,000 silently exceeded the 8 MiB index cap and dropped highlighting completely. In addition, growing a large index triggered over 100 reallocations across separate token, offset, and count slices (`Index.toks`, `side.off`, and `side.num`), copying dead backing arrays on every growth step. Separately, `packSpan` (which packs a token into one 32-bit word) checked `s.End > 4095` instead of `s.End - s.Start`, and only used 12 bits for offset and length even though twig only has 15 token classes (which fit in 4 bits).
+  - *The fixes:* anchored each `side` table at its first indexed line (`base`), shrinking a 512-line window at line 1,000,000 from 8+ MiB to a few kilobytes; replaced `Index.toks` with geometric non-copying slabs (`512` words doubling up to `65,536` words / 256 KiB, backed by an inline 12-slab header array) so earlier tokens are never reallocated or copied; replaced `side.off` and `side.num` with a single `bits.Len32`-addressed geometric page table storing one packed 64-bit `(slab | offset | count)` entry per line; added lazy side divergence (`Index.diverged`) so context-only builds share one side table until the first old/new edit or line shift; added `NewBuilderCap` (a pre-sized builder constructor) and an inline `[32]Span` scratch buffer inside `Builder`; enabled windowed highlighting for large (>50k line) non-paged diffs too (not just paged ones); and re-packed tokens as **`[14-bit start | 14-bit length | 4-bit class]`**, quadrupling the maximum token offset and length from 4,095 to **16,383 bytes**.
+
+- **256-byte lexer dispatch table, flat open-addressed word tables, fast-path plain strings, and single-pass `Detect`**
+  - *The bottlenecks:* `lineJS` (the main token scanner loop) previously copied ~35 language fields on every line and checked dozens of per-language special-byte and literal-flag branches on every character; `lookupWord` hashed every identifier (including 1-letter variable names) through a Go runtime map; `buildWordSet` split word lists with `strings.Fields` and inserted three copies of every case-insensitive word (still missing mixed case like `SelectDistinct`); `appendStringState` ran the full multi-interpolation loop on ordinary escape-only strings; and `Detect` (file-to-language detection) scanned every path multiple times via `filepath.Base`, `filepath.Ext`, `strings.ToLower`, and Go maps.
+  - *The fixes:* added a precomputed 256-byte per-language `dispatch` table (`prepared.dispatch`) that routes whitespace, fast identifiers, digits, punctuation, and operators directly in one byte lookup and only enters special-construct checks for bytes that language actually uses; replaced each language's keyword Go map with a flat power-of-two open-addressed slice (`wordTab`) fronted by first-byte and min/max length guards (matching case-insensitive words through a zero-alloc stack buffer); added a fast path in `appendStringState` for plain/escape-only/printf strings (using SIMD `strings.IndexByte` when no format verbs are active) and a single-pass fast path in `scanString`; added a fast path in `Builder.Context` / `SkipContext` avoiding a ~490-byte heredoc comparison when neither side has open embeds or heredocs; capped token emission past byte 16,383 on giant minified lines while still tracking open comment/string state; and rewrote `Detect` (and `shebang`) around a single backward path scan plus flat open-addressed filename and extension tables with zero heap allocations.
+
+- **Fixed CLI patch highlighting corrupting hunks on `---` / `+++` code lines and upgraded `StripANSI`**
+  - *The bugs:* in `output`'s `paintFile` and `paint` (the CLI `--color --patch` formatters), any deleted SQL/Lua `-- comment` or YAML `---` line (`--- ...`) or added `++i` (`+++i`) inside a hunk matched `isPatchHeader`, dimming the line and killing syntax highlighting for the rest of the hunk; `patchFirstLine` (which checks line 1 for shebangs) could falsely match ` +1,` inside a hunk's function-context header; and `StripANSI` always allocated even on plain text and missed OSC hyperlinks and non-letter ECMA-48 CSI final bytes.
+  - *The fixes:* parsed hunk line counts (`parseHunkCounts`) so `paintFile` and `paint` never mistake code lines inside an active hunk for file headers; restricted `patchFirstLine` to the range between `@@ ` and ` @@`; and added a zero-alloc plain-text fast path plus full ECMA-48 CSI (`0x40..0x7E`) and OSC (`BEL` / `ST`) stripping to `StripANSI`.
+
+- **Closed deep edge-case bugs across embeds, markup, heredocs, JSX, interpolations, and language tables**
+  - *Embedded regions & HTML/XML:* added multi-line `<script\n setup\n lang="ts"\n>` and multi-line self-closing `<script ... />` tracking (`embedState.openTag`), inline `<?php`/`<?=`/`<%=` embeds inside open HTML attribute strings, quote-aware full-boundary attribute matching (so `data-type` no longer matches `type` and `LANG="ts"` matches case-insensitively), tag-name boundary checks on closers (so `</scripting>` no longer closes `<script>`), quote-aware HTML comment skipping, HTML prose apostrophe protection (quotes only open inside tags, and multiline attribute strings preserve tag state), HTML character entities (`&amp;`, `&#123;`, `&#x20;`), nested/quoted Vue mustaches (`{{ { a: "}}" } }}`), Markdown 4+-backtick fences and CommonMark inline code spans (```` ```code``` ````), and `***bold italic***` emphasis that skips inline backticks.
+  - *Heredocs:* zeroed cleared heredoc slots in `heredocSet.close` so `Builder.Context` deduplication stays active after closed heredocs; stopped HCL heredocs from honouring `\$` and added `$${` escaping; supported PHP 7.3+ trailing code and `?>` on closing lines (`EOT . "!"; ?>`) plus lowercase PHP delimiters; allowed shell FD prefixes (`0<<EOF`), balanced arithmetic parens (`if (( n > 0 )); then cat << EOF`), hyphenated words (`<<END-OF-FILE`), and Ruby/Perl backtick heredocs (`` <<`CMD` ``).
+  - *JSX, regexes, & multiline interpolations:* recognised TypeScript 5.0 `<const T>` and `<T = Default>` generics; fixed `exprOKAt` / `exprOKAfter` to skip inline `/* ... */` comments, allow Ruby/Perl `=~ /re/`, reject postfix `++`/`--` before `/` (`a++ / 2 + b / 3`), and reject property-accessed keywords (`router.delete<User>()`); made JSX attribute strings treat backslashes as literal per the JSX spec (`<div title="C:\">`) and allow hyphenated attributes (`data-testid`); guarded JSX nesting depth before pushing frames; stopped quotes inside unclosed multiline interpolations (`scanString` / `scanRaw`) from prematurely closing outer strings; made `scanMultilineInterpClose` respect each language's actual comment syntax (`#` vs `//` vs `/* */`); restricted Python `!r`/`!s`/`!a` conversion splits to Python; and handled C# `?[`.
+  - *Language-level accuracy & new `heex` table:* added a dedicated 69th table (`eexLang`) for Elixir EEx / Phoenix HEEx templates (`.eex`, `.heex`); added `printf` format verbs (`LitPrintf`, excluding space flags and URL `%20`/`%2F` false positives) and Rust `format!` placeholders (`LitBraceFmt`, excluding JSON literals); added Shell `"${#arr[@]}"` / `"${path##*/}"` brace expansion without `#` comment corruption, `$'...'` ANSI-C strings, and `FOO=bar` assignment keys (without flagging `--flag=val`); added Go `//go:build` / `//go:embed` / `//+build` directives, standalone embedded types (`\tsync.Mutex`), `map[pkg.K]` / `func(pkg.T)` type lists, and fixed Go struct literal fields (`S{ Field: m.Width }`); added Rust `r#ident` raw identifiers, `#[path::attr]` paths, turbofish `::<T>()`, `self` keyword, and multiline `"..."` strings; added JS/TS `#private` fields/methods, optional calls `fn?.()`, multiline keyword object keys (keeping `switch` `default:` a keyword), TS optional properties `name?: T`, and TS 5 keywords; added Ruby `@ivar` / `@@cvar`, PHP `{$obj->prop}`, Nix `''\n`, PowerShell `` `0 `` vs `` `u{...} ``, CSS `!important`, case-insensitive units (`10PX`, `60hz`), SCSS `$vars`, and `--gray-100` hyphen-digit identifiers; added YAML `---`/`...`, `&anchor`, `*alias`, `!!tag`, strict `:` mapping keys (keeping URLs clean), sequence-item block-scalar indentation, and CRLF blank lines; added TOML `[section]` / `[[array]]` headers and triple-quoted strings; added PostgreSQL `$$...$$` / `$tag$...$tag$` strings, SQL `Types`, and expanded SQL keywords; fixed Dockerfile line-start instructions and heredocs, Makefile `$<`/`$@`/`$(VAR)` and hyphenated targets, Swift multi-line raw `#"""..."""#`, C++ wide raw strings (`LR"`, `u8R"`) and C++20 keywords/types, Nim `r"..."`/`r"""..."""`, Kotlin raw `"""..."""`, D non-nesting `/* */` vs nesting `/+ +/`, Elm/Julia/F# character literals (protecting `x'`, `A'`, `'a`), Scala type ascriptions (removing `Atoms`), Objective-C bare variable names, Batch case-insensitivity and quotes, INI `#hex` values, decorative `////` banners, C `/*|` comments, `#error`/`#warning` messages, and expanded filename/versioned-shebang detection (`Justfile`, `Jenkinsfile`, `Podfile`, `BUILD.bazel`, `.env.*`, `Makefile.*`, `.eslintrc`, `ruby3.2`, `lua5.4`, `perl5`, `node20`).
+
+---
+
+### deep audit round 3 — adversarial accuracy hardening, integration fixes, and conformance suite
+
+- **Fixed critical `diffview`, CLI patch, and WASM integration bugs**
+  - *Folded rows (`sourceAt`):* `Model.sourceAt` (the helper in `diffview` that maps a screen row to its file's syntax index) now translates display row indices through `logicalAt` (the helper that maps visible rows past folded sections to logical rows) so folding a file or note in All-Changes or Commit view never shifts files below it onto an earlier file's syntax index.
+  - *Huge non-paged diffs & per-side state resets (`buildWindowIndex`, `buildIndex`, `Builder.ResetOld` / `ResetNew`):* `buildWindowIndex` (the on-demand windowed syntax indexer for >50k-line files) now searches and bounds on the requested side's line numbers and skips non-code rows (`diff.Note`, `diff.NoNewline`), preventing premature loop exits under line-number drift. Both `buildIndex` and `buildWindowIndex` now reset line-tracking counters at hunk headers and call `Builder.ResetOld` or `Builder.ResetNew` (which clear only one side's open multiline state) on single-side gaps so Deletion→Addition transitions never wipe an active old-side multiline comment or string mid-hunk.
+  - *Tab widths & WASM code HTML (`rowWidth`, `columnByte`, `scanLines`, `HighlightCode`):* aligned tab expansion to 4 cells across ANSI painting, horizontal width measurement (`rowWidth` and `scanLines`), mouse drag selection (`columnByte`), and the WASM showcase (`#syn`). Rewrote `HighlightCode` (the browser WASM syntax-showcase renderer) to emit HTML directly using pre-cached CSS per token class so literal Unicode glyphs (`▀`, `☐`) and literal ESC bytes inside highlighted source code are never mutated.
+  - *CLI `--color --patch` (`output.go`):* lines longer than 2,048 bytes now advance scanner state via `SkipOld`/`SkipNew`/`SkipContext` (which track multiline strings/comments without storing tokens) instead of breaking downstream highlighting; `filePatch` (which renders a parsed file's unified patch) no longer emits `diff --git a//dev/null` on added or deleted files; and both `patchFirstLine` (CLI shebang reader) and non-paged `firstSourceLine` (TUI shebang reader) prefer new-side line 1 over a deleted old line 1.
+
+- **Eliminated file-corrupting lexer, embed, JSX, and heredoc traps**
+  - *Non-greedy operator coalescing:* `lineJS` (the main code scanner) and `lineMarkup` (the HTML/XML/Vue/Svelte/HEEx scanner) now stop operator runs before language-specific triggers, fixing HTML closing tags and comments glued to punctuation (`<p>Hello!</p>`, `<div a=/>`), comments glued to operators (`a=/* c */1`, `x+// c`, `x=1+--c`), compact JSX (`items.map(x=><Item/>)`), compact regexes (`const re=/foo/g;`, `!/^foo/`), heredocs (`x=<<EOF`), atoms (`x==:ok`), CSS variables (`color:--accent`), Markdown emphasis (`foo-**bar**`), and JS/TS ternaries (`cond?!a:b`, `cond ? a :-b`, plus `;` clearing ternary depth for `[string?]`).
+  - *Markdown, Shell, TSX, & quotes:* restricted Markdown triple-backtick fences in `lineJS` to start-of-line positions so mid-line ```` ``` ```` prose cannot invert subsequent code blocks; handled bare Shell/Dockerfile escaped quotes (`\'`, `\"`) and gave multiline `$'...'` ANSI-C strings their own `RawShellAnsiC` (raw-string resume kind) state; recognised TSX generic function types (`<T>(x: T) => T`) without breaking `<p>(note)</p>`, tracked multiline JSX component generics (`<Table<\n UserRow\n> data={rows} />`), preserved the "expression may follow" flag (`stateExpr`) across blank and comment-only lines via `exprCarry` (which determines whether the next line can start a regex or JSX tag), and added HTML entity highlighting inside JSX text; parameterized `findQuoteClose` (the inner-quote matcher) with the caller's real escape character (fixing JS nested `` `a ${`b \` } c`} d` ``, HTML `<script data-re="foo\">`, and TOML `[a.'C:\']`); skipped inline comments inside `scanInterpClose` and `mustacheClose` (the balanced interpolation/mustache finders); closed 4–5 quote triple endings (`"""He said "hi""""`); gated HCL `$${` escaping via `LitHCL` (a literal-style flag) for both double-quoted strings and heredocs; tightened PHP heredoc closer matching (`    SQL query failed`) and Ruby `<<` append guards (`items[0]<<"hello"`).
+  - *Embeds & HEEx:* `openAt` (the embedded-region opener matcher) only enforces identifier boundaries after name-ending openers (fixing `<?=foo()?>`, `<%=user.name%>`, `<%end%>`); added `<%#` comment embeds plus `<.component>`, `<:slot>`, and `{@assign}` highlighting to `eexLang` (the Elixir EEx / Phoenix HEEx table); taught `findEmbedClose` (the embedded-region terminator scanner) about `//`/`#` comments, comment embeds, and open multiline strings; blocked `<script>`/`<style>` openers inside HTML attribute values (`<input placeholder="<script>">`), CDATA sections, and open multiline attribute strings inside `<script\n ...>`.
+
+- **Language table, heuristic, `Detect`, `shebang`, and hot-path speed upgrades**
+  - *Language tables & heuristics:* fixed range/tuple dots (`0..10`, `pair.0.1` via `dotStartsFloat`, which guards leading-dot floats); fixed raw triple strings on Scala/Nim/F# via `LitRawTriple` (a literal-style flag), Elm multiline `"""`, Nix non-nesting `/* */`, Vim `''` single quotes, Nginx strings/`$vars`, CSS unquoted `url(https://...)`, SCSS `$primary-color`, Assembly case-insensitivity (`NoCase`), AWK start-of-line regexes, Objective-C `true`/`false`, Batch `REM` comments, Crystal `*` operators + atoms/heredocs/ivars, Java/C#/Groovy primitive types, Julia `nothing`, F# `@"..."`, PureScript chars/triple strings, PHP/Ruby multiline strings, Dockerfile `ONBUILD`/`HEALTHCHECK`, C/C++ `L"..."`/`u8"..."`, Rust/TS generic trait and object constraints in `skipGenericArgs` (the balanced `<...>`/`[...]` stepper), YAML apostrophes/URL `&`/anchor-before-`|`, class/struct/Lisp/dot-type heuristics, lowercase URL `%2f` guards, `Builder.emit` (the token-packing writer) clamping for >16,383-byte spans, and `Index.Bytes` (memory-footprint accounting) struct overhead.
+  - *`Detect` & `shebang`:* hardened `Detect` (file-to-language lookup) with case-insensitive filenames/prefixes, both `/` and `\` path separators, `.gitconfig`/`.editorconfig`/`.mdx`/`.json5`/`.just`/`.envrc` support, and expanded `fenceTag` (Markdown code-fence language lookup) aliases; hardened `shebang` (first-line `#!` parser) to scan from `#!`, skip `env` flags and `VAR=val` tokens, and stop at the first non-`env` executable.
+  - *Hot-path lexer optimizations:* deferred `precededByTypeDecl` (the helper checking whether a `(`-followed name is a `class`/`struct` declaration rather than a call) inside `classify` (the identifier classifier) so it only runs when `(` actually follows, added an early plain-return for lowercase identifiers that cannot be constants or types, and added tight fast paths in `scanString` (the single-line string scanner) using SIMD `strings.IndexByte` for escape-free strings and branch-trimmed loops for standard strings.
+
+- **Added Sublime Text / Tree-sitter conformance runner and industrial benchmark suite**
+  - Ported the Sublime Text (`syntax_test_*`) / Tree-sitter (`test/highlight/`) column-assertion format 1:1 to Go (`TestSyntaxConformance`, which parses inline `^`/`<-`/`!` marker comments and verifies exact token classes across 13 annotated multi-language files with 168 column-level assertions).
+  - Added `industrial_bench_test.go` (measuring real MB/s, lines/s, files/s, and allocations across twig's own `syntax.go`, 1.18 MB `checker.ts`-scale TypeScript, 300 KB `jquery.js`-scale JavaScript, all polyglot fixtures, realistic diff `Builder` workloads, mixed-repo language detection, and pathological ReDoS/minified-bundle stress tests).
+
+---
+
+### deep audit round 4 — verbatim upstream corpora (Tree-sitter, Sublime Text, `vscode-textmate`, `syntect`) & peak hot-path speed
+
+- **Imported verbatim upstream conformance and benchmark corpora**
+  - *External Test262-style conformance scoreboard (`upstream_conformance_test.go`):* added `TestUpstreamTreeSitterConformance` (running 95 unmodified official `tree-sitter/*` and `nvim-treesitter` highlight test files with 3,649 assertions) and `TestUpstreamSublimeConformance` (running 137 unmodified official `sublimehq/Packages` `syntax_test_*` files across 35 languages with 119,968 assertions), mapping upstream scopes onto twig's 15 token classes with transparent reporting of unmapped AST/meta scopes and automated regression floors.
+  - *Verbatim `vscode-textmate` & `syntect` benchmark suites (`BenchmarkUpstreamVSCodeTextMate`, `BenchmarkUpstreamSyntect`):* added all 8 exact official benchmark files from `microsoft/vscode-textmate` (`jQuery v2.0.3`, `Bootstrap CSS v3.1.1`, `vscode.d.ts`, `JavaScript.tmLanguage.json`, and all four minified stress files) plus `trishume/syntect`'s real `parser.rs`, `jquery.js`, and `highlight_test.erb`.
+
+- **Fixed file-swallowing bugs caught by the verbatim upstream suites**
+  - *Single-line strings bleeding across line breaks (`lineJS`, `stringContinues`):* `lineJS` (the main code scanner) previously carried any unclosed string across line breaks without checking `StringRule.MultiLine`, so a single unmatched quote in C, C++, Objective-C, D, Lisp, Perl, or Go could swallow the entire rest of a file. Added `stringContinues` (which checks for an odd run of trailing escape backslashes) so single-line strings only carry across lines on an explicit backslash continuation (`"hello \`).
+  - *Heredoc edge cases (`parseHeredoc`, `rubyAppendReceiver`):* blocked Git merge-conflict markers (`<<<<<<< HEAD`) and shell here-strings (`<<<`) from opening heredocs; allowed dots inside POSIX shell heredoc delimiters (`heredoc=<<__HERE.DOC-TAG__`); rejected Perl bitshifts with space before an unquoted word (`$var = << _EOD_`); and added `rubyAppendReceiver` (which checks for an ordinary variable or `?`/`!`-suffixed method receiver before plain `<<`) so Ruby array appends (`bar <<string`, `foo? <<"string"`) stay operators.
+  - *Language-specific literals, doc blocks, and HTML unquoted values:* added Ruby character literals (`?a`, `?\"`, `?\'`, `?*`) and `=begin`/`=end` doc blocks, Perl POD documentation blocks (`=pod`/`=head1`..`=head4`/`=begin` closed by `=cut`/`=end`), Common Lisp nested `#| ... |#` block comments and `#\<char>` character literals (`#\"`, `#\Space`), HTML unquoted attribute values (`<div onclick=tap>`, `<img title=foo"/>`) in `lineMarkup` (the markup scanner), and missing standard keywords/booleans in C#, C++20, Scala 3, SQL/PostgreSQL, and YAML 1.2.
+
+- **Beat Round 2's peak speed across every core benchmark**
+  - *Inlined `prepared()` & per-byte keyword length filter (`wordLenMask`, `wordHash`):* gave `Language.prepared` (the lookup-table accessor) an `atomic.Bool` fast path that inlines to a single load, fixed `wordHash` (the keyword hash function) to fold upper product bits into the low mask bits to eliminate bucket clustering, and replaced min/max/first-byte checks with `wordLenMask` (a 256-entry length bitmask) plus an inline lowercase non-keyword fast-reject in `lineJS` and `identContTable` (a direct boolean identifier table) — eliminating `lookupWord` overhead for ~80% of identifiers.
+  - *Zero-`sync.Once` two-phase packed-`uint64` `Detect`:* moved detection-table setup into package `init`, split `Detect`'s backward scan into an extension phase (packing `<= 8`-byte lowercased extensions into one `uint64` register for single-instruction lookup in `detectExt64Tab`) and a tight separator-only basename phase, guarded by `detectFileLenMask` (a per-first-byte filename length mask).
+
+---
+
+### architecture & speed
+
+- **URL**: https://portforio.samouly.fun/twig/docs/architecture
+- **Section**: under the hood
+- **Summary**: Bounded caches, anchored linear-space Myers, run-length paging, and Fenwick trees keep giant diffs responsive.
+
+Small patches are easy; the hard cases are a 100,000-line generated file, a 400-path merge commit, and a live save inside a monorepo. Twig bounds every stage in both time and memory so none of them stall the terminal.
+
+---
+
+## one status run & byte-bounded caches
+
+One `git status --porcelain=v2` call carries working-tree state along with the index and `HEAD` blob IDs. Twig keys diffs by those content IDs instead of re-running `git diff` on every file switch: moving through the sidebar is a cache lookup, and an unchanged refresh triggers zero repaints (see [live watch & follow](./07-live-watch-follow.md)).
+
+Every cache is bounded by **bytes**, not just entry count, so five 40 MB generated files cannot pin 200 MB of heap:
+
+| Cache | Location | Byte limit | Entry limit |
+| --- | --- | ---: | ---: |
+| UI `diffCache` | `internal/ui` | **64 MiB** | 128 entries |
+| Git `blobCache` | `internal/git` | **256 MiB** | - |
+| Git `workCache` | `internal/git` | **64 MiB** | 1,024 entries |
+| Git `diffCache` | `internal/git` | **64 MiB** | - |
+| Syntax index cache | `internal/ui/components/diffview` | **32 MiB** *(8 MiB / file)* | 16 files |
+
+---
+
+## exact fast paths before myers
+
+Before running Myers, `internal/diff.Generate` handles four exact cases directly:
+
+1. **Binary check**: inspects the first **8,192 bytes** of each side for NUL (`0x00`). Binary files return `"Binary file differs"` immediately.
+2. **One side empty**: an added or deleted file becomes a 2-op whole-file plan (`Header` + `Insert` or `Delete`), skipping interning and matching.
+3. **Tail growth or shrink**: when the shorter side ends in `\n` and is a byte prefix of the longer side, twig emits an exact tail plan (trailing context lines plus one insert or delete run) in one prefix scan. Append-only logs and growing fixtures never touch Myers.
+4. **Disjoint lines**: if interning finds no shared line across a gap, Myers is skipped and the gap emits an exact wholesale replacement.
+
+All four fast paths are exact, producing the same diff rows the full matcher would.
+
+---
+
+## anchors before myers
+
+After trimming identical leading and trailing lines, twig runs a four-stage matcher after Bentley-McIlroy, git's `xdiff`, and patience diff:
+
+1. **Per-process `hash/maphash` interning**: hashes each line once with a random per-process 64-bit seed (blocking adversarial collision inputs) and checks the underlying line bytes on probe so collisions never equate distinct lines.
+2. **Unique 64-line block anchors**: above `exactRows` (4,096 lines), matches identical 64-line blocks that occur once on each side and aligns them with a longest increasing subsequence (LIS), breaking large files into small independent gaps.
+3. **Linear-space bidirectional Myers**: diffs each gap with Myers' middle-snake divide-and-conquer algorithm in `O(N + M)` memory under an edit-distance cap scaled like git's `xdiff`:
+
+```go title="internal/diff/myers.go"
+func myersCap(n, m int) int {
+	return max(64, min(maxMyersD, myersBudget/(n+m+1)))
+}
+```
+
+   with `maxMyersD = 1024` and `myersBudget = 300_000`. Small gaps get exact minimal edit scripts; huge rewrites trip the cap early instead of spending quadratic time.
+4. **Patience fallback & hard 2 s budget**: gaps over `myersCap` fall back to unique-line patience anchoring. A hard **2 s** budget per file caps worst-case latency: any region still open at timeout becomes a valid wholesale replacement.
+
+---
+
+## hunk boundary sliding & word diff
+
+### hunk boundary sliding
+
+Raw minimal edit scripts often cut hunks mid-function. After grouping edits with `context`, twig slides each hunk window within half its context allowance (`max(1, (context + 1) / 2)`), travelling exclusively across unchanged context rows so changed rows never move, and picks the highest-scoring boundary:
+
+| Cut boundary | Score |
+| --- | ---: |
+| Blank line | **3** |
+| Dedent (lower indentation than preceding line) | **2** |
+| Same indentation | **1** |
+| Deeper indentation | **0** |
+
+At least **1** line of trailing context is preserved when available so [`twig --patch`](./08-git-pager-pipes.md) stays compatible with `git apply`.
+
+### word-level (intra-line) diff
+
+Within each hunk, deleted and added rows pair by token similarity instead of row index so shifted lines still highlight exact changed words:
+
+- Lines tokenise into whitespace runs, identifier/word bytes (preserving UTF-8 multi-byte runs), and punctuation.
+- Candidate pairs score by **Dice-coefficient token similarity** with a floor of **`>= 0.25`** (plus a `0.1` proportional-diagonal penalty so similar prose lines do not drift sideways).
+- Blocks where `nDel × nAdd <= 4096` run **exact DP alignment**; larger blocks fall back to a greedy lookahead window of **16** rows.
+- Three bounds cap worst-case work: blocks over **2,000** pair rows are skipped, lines over **1,024 bytes** stay plain (skipping minified files), and an entire pass caps at **150 ms**. Paired lines run through the same interning + Myers matcher at token granularity.
+
+---
+
+## runs, paging & fenwick trees
+
+Large files never allocate a struct per diff row; memory tracks the **viewport**, not the file size.
+
+### run-length plans (`> 4,096` rows)
+
+Above **4,096** rendered rows, twig stores a compact `plan` of run-length operations (`Equal`, `Delete`, `Insert`, `Replace`, `Header`) backed by `int32` line-offset tables into the original source strings and binary-searched prefix sums:
+
+- A 100,000-line addition is **2 ops** (`Header` + `Insert`).
+- Viewport rows materialise on demand as you scroll.
+- Plans answer reverse lookups (mapping a source line number directly back to its rendered row without walking the file), keeping cursor restores and follow jumps instant.
+- Searching a paged file scans the two raw source strings and maps byte offsets back to line numbers.
+
+### virtual `blockDoc` & fenwick trees
+
+Multi-file views and giant single files share `blockDoc` (`internal/ui/components/diffview/document.go`):
+
+- **All-changes (<kbd>a</kbd>)**: streams changed files in **24-file** chunks.
+- **Large commits (`> 64` files)**: reads changed paths from tree metadata first so the list appears immediately, then streams diffs in **12-file** chunks.
+- **Giant single files (`> 50,000` rows)**: sliced into **2,048-line** blocks.
+
+Each `blockDoc` keeps one **Fenwick tree (`rowIndex`)** per layout mode (unified and split). Appending a block, querying total rows, and locating `(block, offset)` for any screen row run in **`O(log n)`** time. An **LRU window of 4 blocks** holds materialised rows; scrolling away evicts older blocks.
+
+Multi-file chunk builds serialise repository reads on one goroutine while running independent per-file diffs in parallel across every CPU core.
+
+---
+
+## the window comes first & git delegation
+
+Opening a cold repository can take seconds, so twig never blocks its first frame on git: branch label, working-tree status, and commit log launch asynchronously as Bubble Tea commands. The window paints immediately and fills in as results land, and a slow commit load never pulls focus away from the file you are reading.
+
+Git stays the source of truth for repository semantics (ignore rules, rename detection, submodules, and the racy index), driven through machine-readable porcelain rather than libgit2:
+
+- **Partial clones**: blobless clones (`--filter=blob:none`) fetch missing blobs on demand via `git cat-file`. A genuinely missing or corrupt object degrades that single file to a one-line `diff unavailable` band instead of failing the view.
+- **Subprocess discipline**: every git call sets `LC_ALL=C` (predictable porcelain regardless of locale) and `GIT_TERMINAL_PROMPT=0` (never hangs waiting on a prompt). Read-only git calls also set `GIT_OPTIONAL_LOCKS=0` so twig never contends with `git commit` or `git rebase` in another terminal.
+
+---
+
+## measured benchmarks
+
+Measured on one laptop (12-core Intel i7-9850H, Go 1.27.3), medians of three runs. Treat the spread as ~20% and compare ratios rather than isolated figures:
+
+| Benchmark | Time | Allocations |
+| --- | ---: | ---: |
+| 5,000 lines, 400 edits | 12.6 ms | 19,698 |
+| The same, paged | **3.04 ms** | **56** |
+| 100,000-line addition | **4.68 ms** | **14** |
+| 20,000-row repaint | 2.35 ms | 8,300 |
+| One scroll step | 0.34 ms | 505 |
+| 28 rows of tokens | **2.8 µs** | **0** |
+| One row, coloured | 53 µs | 246 |
+
+A 100,000-line addition retains **3.09 MB** for **2.69 MB** of source text, and paging costs roughly a quarter of full row materialisation, which is why twig flips from resident slices to run-length plans above 4,096 rows. Reproduce the engine benchmarks locally with `task bench` (see [development & testing](./12-development.md)).
+
+---
+
+### development & testing
+
+- **URL**: https://portforio.samouly.fun/twig/docs/development
+- **Section**: under the hood
+- **Summary**: Repository map, Taskfile targets, three-layer diff verification, CI size guards, and how to extend twig.
+
+Pure Go, zero cgo, a 12 MiB binary ceiling, and `Taskfile.yml` covering builds, tests, benchmarks, and the documentation site in one repository.
+
+---
+
+## repository layout
+
+| Path | Responsibility |
+| --- | --- |
+| `cmd/` | Cobra + Fang CLI entry point, flags, `twig log`, `twig pager`, `twig notes`, non-TTY patch output. |
+| `internal/diff/` | Anchored linear-space Myers engine, hunk sliding, word-level diff, unified patch parser, and paged run-length plans. |
+| `internal/syntax/` | 64-bit-state incremental line scanner, packed `Index`, and the 68 language tables in `langs.go`. |
+| `internal/stage/` | Line, hunk, range, and file selection plus content reconstruction for staging and discard without patches. |
+| `internal/git/` | Git porcelain runner, byte-bounded blob/worktree caches, watch-target discovery, and `hash-object` / `update-index` writes. |
+| `internal/watch/` | Targeted non-recursive OS watchers (`inotify`, `kqueue`, IOCP `ReadDirectoryChangesW`) and debounce loop. |
+| `internal/notes/` | Review note storage (`.git/twig-notes.json`), anchor parsing, and drift detection. |
+| `internal/config/` | `twig.json` discovery, validation/clamping, and atomic temp-file saves. |
+| `internal/output/` | Plain and ANSI-coloured unified patch formatting plus ANSI stripping. |
+| `internal/ui/` | Bubble Tea v2 root model, live watch/follow logic, CharmTone styles, virtual `blockDoc` diff viewport, file list, composer, search bar, and pixel bonsai playground. |
+| `site/` | Marketing site, [the live wasm workbench](landing://#demo) (`_wasm/`), Elm 0.19.2 + Tailwind CSS v4 frontend, and Markdown docs (`docs/` compiled via `_docs/`). |
+
+---
+
+## `Taskfile.yml` commands
+
+| Command | What it runs |
+| --- | --- |
+| `task` | Trimmed, stripped release build (`-trimpath -ldflags "-s -w ..."`) with git version & commit stamped into `./twig`. |
+| `task run` | Launches twig interactively against the current repository (`go run .`). |
+| `task run:staged` | Launches twig in `--staged` mode. |
+| `task run:log` | Launches twig directly in `twig log` commit-browser mode. |
+| `task test` | Runs the full test suite with the race detector (`go test -race -count 1 ./...`). |
+| `task bench` | Runs diff engine benchmarks with memory reporting (`go test -bench . -benchmem ./internal/diff/`). |
+| `task vet` | Runs `go vet ./...`. |
+| `task fmt` | Formats all Go files with `gofumpt -w .` and `gofmt -w .`. |
+| `task lint` | Runs `golangci-lint run`. |
+| `task build:debug` | Builds an unstripped binary with `-gcflags "all=-N -l"` for Delve debugging. |
+| `task build:all` | Cross-compiles every release target via `goreleaser build --snapshot --clean`. |
+| `task site:dev` | Starts the Elm + Tailwind CSS v4 + docs dev server with live reload (`node site/dev.mjs`). |
+| `task site:build` | Builds the complete static site, WASM bundle, and docs into `site/dist/`. |
+| `task site:debug` | Runs the site dev server with Elm's time-travel debugger enabled (`--debug`). |
+| `task clean` | Removes `dist/`, `./twig`, and `debug.log`. |
+
+---
+
+## testing strategy
+
+Diff engines and incremental lexers fail quietly (off-by-one byte slices, split UTF-8 runes, a dropped state bit across lines). Both engines are tested across four layers:
+
+1. **Corpus invariants (~1,000 generated pairs)**: checks that every word-diff span sits on valid UTF-8 rune boundaries, line pairing forms a partial bijection, pairings preserve order, and diffing `(A, B)` vs `(B, A)` is symmetric under swap.
+2. **Golden snapshots**: pin the exact rendered row and span layout for tricky real-world diffs. Regenerate intentional layout changes with:
+
+```sh title="terminal"
+go test ./internal/diff -update
+```
+
+3. **Edit oracle**: constructs files by applying known edits and verifies the engine recovers them with zero missed changes and zero cross-paired lines.
+4. **Syntax lexer verification**: asserts that every emitted token span sits strictly inside its source line with no overlap, verifies line-by-line tokenising matches single-pass tokenising (catching lost state bits across line boundaries), and exercises edge cases with Go fuzzing.
+
+---
+
+## ci & release guards
+
+`.github/workflows/ci.yml` and `.goreleaser.yaml` run on every pull request and push to `main`:
+
+- **Formatting & module tidiness**: `gofmt` cleanliness (`gofumpt` locally via `task fmt`) and zero diff after `go mod tidy`.
+- **Cross-platform `go vet` & race tests**: `go vet ./...` across Linux, `darwin/arm64`, `windows/amd64`, and `freebsd/amd64`; `go test -race -count=1 ./...` on Ubuntu and macOS.
+- **12 MiB binary size guard**: trimmed, stripped release build (`CGO_ENABLED=0`) fails CI above **12,582,912 bytes** (12 MiB).
+- **60-module dependency ceiling**: `go list -m all` must stay at **<= 60** Go modules.
+- **GoReleaser snapshot check**: every branch runs a snapshot build so a broken `.goreleaser.yaml` fails before a tag is pushed.
+- **Tagged `v*` releases**: signed semver tags publish cross-compiled archives (`linux`, `darwin`, `windows`, `freebsd` on `amd64`/`arm64`), Linux packages (`.deb`, `.rpm`, `.apk`), SHA-256 `checksums.txt`, and GitHub build provenance attestations.
+
+---
+
+## adding a syntax language table
+
+Because highlighting is table-driven (see [syntax highlighting](./10-syntax-highlighting.md)), adding a language touches two places:
+
+1. **Define the table in `internal/syntax/langs.go`**: add a `&Language{...}` entry with comment markers, string delimiters, reserved words, and structural flags (`Nest`, `Raw`, `Heredoc`, `NoCase`, `KeySep`, etc.), append it to `languages` in detection order, and add any Markdown code-fence aliases in `fenceTag`.
+2. **Add a sample fixture in `internal/syntax/testdata/`**: tests automatically check invariants and line-by-line equivalence against every fixture.
+
+Each table adds roughly **2 KB** of read-only string data and pays **zero start-up cost** because `Language` builds its lookup maps lazily via `sync.Once` on first encounter.
+
+> **FYI — word-count guard**:
+> `syntax.Words()` totals reserved words across all 68 tables and is watched by a size test. Keep keyword, type, and constant lists focused on words a reader needs in a diff rather than pasting entire standard libraries.
+
+---
+
+## editing these docs
+
+Chapters live as numbered Markdown files under `site/docs/` (`01-introduction.md` through `12-development.md`) with YAML frontmatter, GFM tables, `<kbd>` keycaps, Twig-native callouts (`[!FYI]`, `[!TODO]`, `[!WARN]`, `[!ERROR]`), and titled fenced code blocks.
+
+Both `task site:dev` and `task site:build` compile `site/docs/*.md` via `site/_docs` into `site/dist/docs/`:
+
+- Saving any Markdown file during `task site:dev` triggers an automatic rebuild and live browser reload.
+- Fenced code blocks in docs are highlighted by twig's own `internal/syntax` package, the exact same 68-language scanner used in the terminal and [the live wasm workbench](landing://#demo).
+
+---
+
+## acknowledgements & licence
+
+Built on the [Charm](https://charm.land) ecosystem (**Bubble Tea v2**, **Bubbles v2**, **Lip Gloss v2**, **ultraviolet**, **harmonica**, **fang**, and **tone** / CharmTone) and **Task** for builds.
+
+The incremental syntax scanner follows `micro`'s line-state model; heredoc terminator tracking borrows from Vim's `\z(` external matches and tree-sitter's external scanners; JSX expression disambiguation follows TypeScript's parser rule.
+
+Twig is released under the **Apache License, Version 2.0**. See `LICENSE` in the repository root.
+
 ## Contact & Verification
 
 - **Email**: alasamouly@gmail.com (typically replies within 24 hours)
