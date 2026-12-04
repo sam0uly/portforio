@@ -13,14 +13,49 @@ const locale =
   (Array.isArray(navigator.languages) && navigator.languages[0]) || navigator.language || 'en-US';
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
+let hydratedBlogPosts = blogPosts;
+let hydratedTwigDocs = twigDocs;
+
+const initialDataEl = document.getElementById('__INITIAL_DATA__');
+if (initialDataEl?.textContent) {
+  try {
+    const parsed: unknown = JSON.parse(initialDataEl.textContent);
+    if (parsed && typeof parsed === 'object') {
+      const data = parsed as {
+        kind?: unknown;
+        slug?: unknown;
+        dataKey?: unknown;
+        blocks?: unknown;
+      };
+      if (data.kind === 'blog' && typeof data.slug === 'string' && Array.isArray(data.blocks)) {
+        const blocks = data.blocks;
+        hydratedBlogPosts = blogPosts.map((post) =>
+          post.slug === data.slug ? { ...post, blocks } : post
+        );
+      } else if (
+        data.kind === 'twig' &&
+        typeof data.dataKey === 'string' &&
+        Array.isArray(data.blocks)
+      ) {
+        const blocks = data.blocks;
+        hydratedTwigDocs = twigDocs.map((doc) =>
+          doc.dataKey === data.dataKey ? { ...doc, blocks } : doc
+        );
+      }
+    }
+  } catch {
+    // Ignore malformed initial data
+  }
+}
+
 const app = Elm.Main.init({
   flags: {
     currentYear: new Intl.DateTimeFormat(locale, { year: 'numeric', timeZone: 'UTC' }).format(new Date()),
     diveDepthMeters: new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(35),
     prefersReducedMotion: reducedMotionQuery.matches,
-    blogPosts,
+    blogPosts: hydratedBlogPosts,
     components,
-    twigDocs,
+    twigDocs: hydratedTwigDocs,
   },
 });
 

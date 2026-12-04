@@ -7,7 +7,14 @@ import { join, resolve } from 'node:path';
 import { buildBlogPosts } from './scripts/buildBlogPosts.mjs';
 import { buildComponents } from './scripts/buildComponents.mjs';
 import { buildTwigDocs } from './scripts/buildTwigDocs.mjs';
-import { generateSeoFiles, loadRawBlogPosts } from './scripts/generateSeo.mjs';
+import { generateSeoFiles } from './scripts/generateSeo.mjs';
+import {
+  renderBlogIndexHtml,
+  renderBlogPostHtml,
+  renderTwigDocHtml,
+  renderTwigLandingHtml,
+  serializeInitialData,
+} from './scripts/renderStaticHtml.mjs';
 
 interface RouteMeta {
   readonly title: string;
@@ -17,6 +24,8 @@ interface RouteMeta {
   readonly ogImage: string;
   readonly ogImageAlt: string;
   readonly favicon?: string;
+  readonly mainHtml?: string;
+  readonly initialData?: unknown;
 }
 
 function elmPlugin(): Plugin {
@@ -198,6 +207,14 @@ function buildRouteHtml(template: string, meta: RouteMeta): string {
       `$1${esc(meta.favicon)}$2`
     );
   }
+  if (meta.mainHtml) {
+    const mainBlock = `<main style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;">\n${meta.mainHtml}\n</main>`;
+    html = html.replace(/<main[\s\S]*?<\/main>/i, () => mainBlock);
+  }
+  if (meta.initialData !== undefined) {
+    const scriptTag = `<script id="__INITIAL_DATA__" type="application/json">${serializeInitialData(meta.initialData)}</script>`;
+    html = html.replace(/<\/body>/i, () => `${scriptTag}\n  </body>`);
+  }
   return html;
 }
 
@@ -205,7 +222,7 @@ function spaFallbackPlugin(): Plugin {
   const SITE_ORIGIN = 'https://portforio.samouly.fun';
   return {
     name: 'vite-plugin-spa-404',
-    closeBundle() {
+    async closeBundle() {
       const distDir = resolve(process.cwd(), 'dist');
       const indexFile = join(distDir, 'index.html');
       const fallbackFile = join(distDir, '404.html');
@@ -213,6 +230,8 @@ function spaFallbackPlugin(): Plugin {
 
       copyFileSync(indexFile, fallbackFile);
       const template = readFileSync(indexFile, 'utf8');
+
+      const posts = await buildBlogPosts(resolve(process.cwd(), 'content/blog'));
 
       const blogDirOut = join(distDir, 'blog');
       mkdirSync(blogDirOut, { recursive: true });
@@ -226,11 +245,11 @@ function spaFallbackPlugin(): Plugin {
           ogType: 'website',
           ogImage: `${SITE_ORIGIN}/og/blog.jpg`,
           ogImageAlt: 'Writing by Alaa El-Samouly (Samouly) on Go, Linux, NixOS, and software engineering.',
+          mainHtml: renderBlogIndexHtml(posts),
         }),
         'utf8'
       );
 
-      const posts = loadRawBlogPosts(resolve(process.cwd(), 'content/blog'));
       for (const post of posts) {
         const postDirOut = join(blogDirOut, post.slug);
         mkdirSync(postDirOut, { recursive: true });
@@ -239,11 +258,13 @@ function spaFallbackPlugin(): Plugin {
           buildRouteHtml(template, {
             title: `${post.title} | Samouly`,
             description:
-              post.description || `Technical article "${post.title}" by Alaa El-Samouly (Samouly).`,
+              post.summary || `Technical article "${post.title}" by Alaa El-Samouly (Samouly).`,
             canonicalUrl: `${SITE_ORIGIN}/blog/${post.slug}`,
             ogType: 'article',
             ogImage: `${SITE_ORIGIN}/og/blog-${post.slug}.jpg`,
             ogImageAlt: `${post.title} by Alaa El-Samouly (Samouly).`,
+            mainHtml: renderBlogPostHtml(post),
+            initialData: { kind: 'blog', slug: post.slug, blocks: post.blocks },
           }),
           'utf8'
         );
@@ -451,6 +472,7 @@ function twigDocsPlugin(): Plugin {
           ogImage: `${SITE_ORIGIN}/og/twig.jpg`,
           ogImageAlt: 'twig, a live terminal diff viewer written in Go by Alaa El-Samouly.',
           favicon: '/images/twig-logo.png',
+          mainHtml: renderTwigLandingHtml(docs),
         }),
         'utf8'
       );
@@ -471,6 +493,8 @@ function twigDocsPlugin(): Plugin {
             ogImage: `${SITE_ORIGIN}/og/twig.jpg`,
             ogImageAlt: `${doc.title} — twig documentation by Alaa El-Samouly.`,
             favicon: '/images/twig-logo.png',
+            mainHtml: renderTwigDocHtml(doc, docs),
+            initialData: { kind: 'twig', dataKey: doc.dataKey, blocks: doc.blocks },
           }),
           'utf8'
         );
