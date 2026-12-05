@@ -124,7 +124,7 @@ projects =
       }
     , { id = "hyprluna"
       , name = "HyprLuna"
-      , repo = "Lunaris-Project/HyprLuna"
+      , repo = "sam0uly/HyprLuna"
       , summary = "Arch\u{00A0}Linux desktop shell for Hyprland and Ags"
       , story = "A full Wayland desktop environment layer for Hyprland with dynamic wallpaper theming, bar, dock, and control center."
       , highlights =
@@ -135,7 +135,7 @@ projects =
       , tag = "Hyprland"
       , stack = [ "Hyprland", "AGS", "Linux" ]
       , accent = AccentNote
-      , url = "https://github.com/Lunaris-Project/HyprLuna"
+      , url = "https://github.com/sam0uly/HyprLuna"
       , pageLink = Nothing
       }
     , { id = "samouly-flake"
