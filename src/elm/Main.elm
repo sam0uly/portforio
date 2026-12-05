@@ -109,7 +109,7 @@ type alias Model =
     , notFound : NotFound.Model
     , ogImages : OgImages.Model
     , openWorkId : Maybe String
-    , hoveredWork : Maybe WorkSection.HoverRect
+    , hoveredWork : Maybe String
     , githubGraph : GithubGraph.Model
     , copyState : CopyState
     , liveAnnouncement : String
@@ -125,7 +125,7 @@ type Msg
     | NotFoundMsg NotFound.Msg
     | OgImagesMsg OgImages.Msg
     | ToggleWorkDrawer String
-    | HoverWorkDrawer (Maybe WorkSection.HoverRect)
+    | HoverWorkDrawer (Maybe String)
     | GithubGraphMsg GithubGraph.Msg
     | TogglePrWing
     | ClosePrWing
@@ -688,50 +688,13 @@ update msg model =
 
                     else
                         Just projectId
-
-                nextHover =
-                    Maybe.map
-                        (\r ->
-                            { r
-                                | id = projectId
-                                , visible = False
-                                , animate = False
-                            }
-                        )
-                        model.hoveredWork
             in
-            ( { model | openWorkId = nextOpen, hoveredWork = nextHover }
+            ( { model | openWorkId = nextOpen }
             , Cmd.none
             )
 
-        HoverWorkDrawer maybeRect ->
-            let
-                wasVisible =
-                    case model.hoveredWork of
-                        Just prev ->
-                            prev.visible && model.openWorkId /= Just prev.id
-
-                        Nothing ->
-                            False
-
-                nextHover =
-                    case maybeRect of
-                        Just r ->
-                            if r.visible then
-                                Just { r | animate = wasVisible }
-
-                            else
-                                case model.hoveredWork of
-                                    Just prev ->
-                                        Just { prev | id = r.id, visible = False, animate = False }
-
-                                    Nothing ->
-                                        Just { r | animate = False }
-
-                        Nothing ->
-                            Maybe.map (\r -> { r | id = "", visible = False, animate = False }) model.hoveredWork
-            in
-            ( { model | hoveredWork = nextHover }
+        HoverWorkDrawer maybeId ->
+            ( { model | hoveredWork = maybeId }
             , Cmd.none
             )
 
@@ -1860,7 +1823,7 @@ viewAboutBio diveDepthMeters =
 -- 2. WORK
 
 
-viewWork : Maybe String -> Maybe WorkSection.HoverRect -> Html Msg
+viewWork : Maybe String -> Maybe String -> Html Msg
 viewWork openWorkId hoveredWork =
     section
         [ Attr.id "work"

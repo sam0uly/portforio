@@ -1,4 +1,4 @@
-module Features.WorkSection exposing (HoverRect, view)
+module Features.WorkSection exposing (view)
 
 import Data.Route as Route exposing (Route)
 import Html exposing (Html, a, button, div, li, p, span, text, ul)
@@ -28,15 +28,6 @@ type alias WorkProject =
     , accent : Accent
     , url : String
     , pageLink : Maybe { label : String, route : Route }
-    }
-
-
-type alias HoverRect =
-    { id : String
-    , top : Float
-    , height : Float
-    , visible : Bool
-    , animate : Bool
     }
 
 
@@ -194,14 +185,6 @@ focusRing =
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--page-fg)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--page-bg)]"
 
 
-hoverRectDecoder : String -> Bool -> (Maybe HoverRect -> msg) -> Decode.Decoder msg
-hoverRectDecoder itemId isOpen onHover =
-    Decode.map2
-        (\top height -> onHover (Just { id = itemId, top = top, height = height, visible = not isOpen, animate = False }))
-        (Decode.at [ "currentTarget", "offsetTop" ] Decode.float)
-        (Decode.at [ "currentTarget", "offsetHeight" ] Decode.float)
-
-
 onInternalLinkClick : msg -> Html.Attribute msg
 onInternalLinkClick msg =
     Events.preventDefaultOn "click"
@@ -223,67 +206,30 @@ onInternalLinkClick msg =
 
 view :
     { onToggle : String -> msg
-    , onHover : Maybe HoverRect -> msg
+    , onHover : Maybe String -> msg
     , onNavigate : Route -> msg
     }
     -> Maybe String
-    -> Maybe HoverRect
+    -> Maybe String
     -> Html msg
-view handlers openId hoveredRect =
+view handlers openId hoveredId =
     let
         activeHoverId =
-            hoveredRect |> Maybe.map .id
+            hoveredId
 
         hasHover =
-            case hoveredRect of
-                Just r ->
-                    r.visible || openId == Just r.id
-
-                Nothing ->
-                    False
-
-        ( pillAnimClass, pillStyle ) =
-            case hoveredRect of
-                Just r ->
-                    let
-                        isShown =
-                            r.visible && openId /= Just r.id
-                    in
-                    ( if r.animate then
-                        "work-slide-bg"
-
-                      else
-                        "work-slide-bg-snap"
-                    , [ Attr.style "transform" ("translate3d(0, " ++ String.fromFloat r.top ++ "px, 0)")
-                      , Attr.style "height" (String.fromFloat r.height ++ "px")
-                      , Attr.style "opacity"
-                            (if isShown then
-                                "1"
-
-                             else
-                                "0"
-                            )
-                      ]
-                    )
-
-                Nothing ->
-                    ( "work-slide-bg-snap"
-                    , [ Attr.style "transform" "translate3d(0, 0px, 0)"
-                      , Attr.style "height" "0px"
-                      , Attr.style "opacity" "0"
-                      ]
-                    )
+            hoveredId /= Nothing
     in
     div
         [ Attr.class "relative min-w-0 space-y-1.5"
+        , Attr.attribute "data-work-list" "true"
         , Events.onMouseLeave (handlers.onHover Nothing)
         ]
         (div
-            ([ Attr.attribute "aria-hidden" "true"
-             , Attr.class (pillAnimClass ++ " pointer-events-none absolute inset-x-0 top-0 z-0 box-squircle bg-[var(--tab-bg)]/55")
-             ]
-                ++ pillStyle
-            )
+            [ Attr.id "work-slide-pill"
+            , Attr.attribute "aria-hidden" "true"
+            , Attr.class "work-slide-pill pointer-events-none absolute inset-x-0 top-0 z-0 box-squircle bg-[var(--tab-bg)]/55"
+            ]
             []
             :: List.map
                 (\item ->
@@ -305,7 +251,15 @@ view handlers openId hoveredRect =
                                 accentVars item.accent
                     in
                     div
-                        [ Events.on "mouseenter" (hoverRectDecoder item.id isOpen handlers.onHover)
+                        [ Events.onMouseEnter (handlers.onHover (Just item.id))
+                        , Attr.attribute "data-work-item" item.id
+                        , Attr.attribute "data-open"
+                            (if isOpen then
+                                "true"
+
+                             else
+                                "false"
+                            )
                         , Attr.class
                             ("relative z-10 box-squircle transition-[background-color,opacity] duration-200 "
                                 ++ (if isOpen then
