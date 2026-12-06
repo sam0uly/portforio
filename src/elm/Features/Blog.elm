@@ -43,6 +43,7 @@ import Http
 import Json.Decode as Decode exposing (Decoder)
 import Svg exposing (path, rect, svg)
 import Svg.Attributes as SvgAttr
+import UI.Controls as Controls
 
 
 type alias CodeToken =
@@ -608,22 +609,30 @@ viewIndexHeader config =
         ]
         [ viewVerticalLabel "Blog"
         , div [ Attr.class "min-w-0 sm:pt-1 space-y-2.5" ]
-            [ div [ Attr.class "flex items-baseline justify-between gap-x-4" ]
+            [ div [ Attr.class "flex flex-wrap items-center justify-between gap-x-4 gap-y-2" ]
                 [ h1
                     [ Attr.id "blog-heading"
                     , Attr.class "font-display font-semibold text-2xl sm:text-[2.125rem] leading-[1.08] tracking-[-0.03em] text-balance text-[var(--page-fg)]"
                     ]
                     [ text "Writing" ]
-                , a
-                    [ Attr.href "/"
-                    , onInternalLinkClick config.onBackHome
-                    , Attr.class
-                        ("group inline-flex items-center gap-x-1.5 px-3 py-1.5 shrink-0 btn-squircle bg-[#8b75ff]/12 hover:bg-[#8b75ff]/22 font-mono text-xs text-[var(--callout-note-bg)] light:text-[#443299] transition-colors duration-150 "
-                            ++ focusRing
-                        )
-                    ]
-                    [ chevronLeftIcon
-                    , span [] [ text "Home" ]
+                , div [ Attr.class "flex items-center gap-2 shrink-0" ]
+                    [ Controls.viewBar
+                        { theme = config.theme
+                        , motionPlaying = config.motionPlaying
+                        , onToggleTheme = config.onToggleTheme
+                        , onToggleMotion = config.onToggleMotion
+                        }
+                    , a
+                        [ Attr.href "/"
+                        , onInternalLinkClick config.onBackHome
+                        , Attr.class
+                            ("group inline-flex items-center gap-x-1.5 px-3 py-1.5 shrink-0 btn-squircle bg-[#8b75ff]/12 hover:bg-[#8b75ff]/22 font-mono text-xs text-[var(--callout-note-bg)] light:text-[#443299] transition-colors duration-150 "
+                                ++ focusRing
+                            )
+                        ]
+                        [ chevronLeftIcon
+                        , span [] [ text "Home" ]
+                        ]
                     ]
                 ]
             , p [ Attr.class "text-[14px] sm:text-[15px] leading-relaxed text-pretty text-[var(--page-muted)]" ]
@@ -920,7 +929,7 @@ viewPostHeader config post =
         , Attr.attribute "aria-labelledby" "post-heading"
         , Attr.class "scroll-mt-8 space-y-3"
         ]
-        [ div [ Attr.class "flex items-center justify-between gap-x-4" ]
+        [ div [ Attr.class "flex flex-wrap items-center justify-between gap-x-4 gap-y-2" ]
             [ a
                 [ Attr.href "/blog"
                 , onInternalLinkClick config.onOpenBlogIndex
@@ -932,10 +941,18 @@ viewPostHeader config post =
                 [ chevronLeftIcon
                 , span [] [ text "Writing" ]
                 ]
-            , div [ Attr.class "flex items-center gap-x-2 font-mono text-[11px] text-[var(--page-subtle)] tabular-nums" ]
-                [ span [] [ text post.dateLabel ]
-                , span [ Attr.attribute "aria-hidden" "true" ] [ text "·" ]
-                , span [] [ text post.readTime ]
+            , div [ Attr.class "flex items-center gap-3 shrink-0" ]
+                [ div [ Attr.class "flex items-center gap-x-2 font-mono text-[11px] text-[var(--page-subtle)] tabular-nums" ]
+                    [ span [] [ text post.dateLabel ]
+                    , span [ Attr.attribute "aria-hidden" "true" ] [ text "·" ]
+                    , span [] [ text post.readTime ]
+                    ]
+                , Controls.viewBar
+                    { theme = config.theme
+                    , motionPlaying = config.motionPlaying
+                    , onToggleTheme = config.onToggleTheme
+                    , onToggleMotion = config.onToggleMotion
+                    }
                 ]
             ]
         , h1
@@ -1750,20 +1767,11 @@ viewAdjacentNav config prevPost nextPost =
 
 viewUtilityBar : ViewConfig msg -> String -> String -> msg -> Html msg
 viewUtilityBar config backHref backLabel backMsg =
-    viewFooterUtilityBar
-        { onToggleTheme = config.onToggleTheme
-        , onToggleMotion = config.onToggleMotion
-        , theme = config.theme
-        , motionPlaying = config.motionPlaying
-        , currentYear = config.currentYear
-        }
-        backHref
-        backLabel
-        backMsg
+    viewFooterUtilityBar config.currentYear backHref backLabel backMsg
 
 
-viewFooterUtilityBar : { onToggleTheme : msg, onToggleMotion : msg, theme : Theme, motionPlaying : Bool, currentYear : String } -> String -> String -> msg -> Html msg
-viewFooterUtilityBar config backHref backLabel backMsg =
+viewFooterUtilityBar : String -> String -> String -> msg -> Html msg
+viewFooterUtilityBar currentYear backHref backLabel backMsg =
     div [ Attr.class "mt-10 sm:mt-12 space-y-3" ]
         [ div
             [ Attr.attribute "role" "separator"
@@ -1782,58 +1790,8 @@ viewFooterUtilityBar config backHref backLabel backMsg =
                 [ chevronLeftIcon
                 , span [] [ text backLabel ]
                 ]
-            , div [ Attr.class "flex items-center gap-x-4" ]
-                [ button
-                    [ Attr.type_ "button"
-                    , Events.onClick config.onToggleTheme
-                    , Attr.attribute "aria-label"
-                        (case config.theme of
-                            Dark ->
-                                "Switch to Light Theme"
-
-                            Light ->
-                                "Switch to Dark Theme"
-                        )
-                    , Attr.class
-                        ("inline-flex items-center min-h-11 sm:min-h-7 text-[var(--page-muted)] transition-colors duration-150 hover:text-[var(--page-fg)] rounded-xs "
-                            ++ focusRing
-                        )
-                    ]
-                    [ text
-                        (case config.theme of
-                            Dark ->
-                                "Light"
-
-                            Light ->
-                                "Dark"
-                        )
-                    ]
-                , button
-                    [ Attr.type_ "button"
-                    , Events.onClick config.onToggleMotion
-                    , Attr.attribute "aria-pressed"
-                        (if config.motionPlaying then
-                            "false"
-
-                         else
-                            "true"
-                        )
-                    , Attr.class
-                        ("inline-flex items-center min-h-11 sm:min-h-7 text-[var(--page-subtle)] transition-colors duration-150 hover:text-[var(--page-fg)] rounded-xs "
-                            ++ focusRing
-                        )
-                    ]
-                    [ text
-                        (if config.motionPlaying then
-                            "Pause"
-
-                         else
-                            "Play"
-                        )
-                    ]
-                , span [ Attr.class "tabular-nums" ]
-                    [ text config.currentYear ]
-                ]
+            , span [ Attr.class "tabular-nums" ]
+                [ text currentYear ]
             ]
         ]
 

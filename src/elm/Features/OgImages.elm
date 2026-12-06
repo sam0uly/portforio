@@ -9,6 +9,7 @@ import Html.Events as Events
 import Json.Decode as Decode
 import Svg exposing (path, rect, svg)
 import Svg.Attributes as SvgAttr
+import UI.Controls as Controls
 
 
 type alias Model =
@@ -115,7 +116,7 @@ view config model =
 viewPageHeader : ViewConfig msg -> Html msg
 viewPageHeader config =
     section [ Attr.class "space-y-3" ]
-        [ div [ Attr.class "flex items-center justify-between gap-x-4" ]
+        [ div [ Attr.class "flex flex-wrap items-center justify-between gap-x-4 gap-y-2" ]
             [ a
                 [ Attr.href "/"
                 , onInternalLinkClick config.onBackHome
@@ -127,13 +128,21 @@ viewPageHeader config =
                 [ chevronLeftIcon
                 , span [] [ text "Portfolio" ]
                 ]
-            , span [ Attr.class "font-mono text-[11px] text-[var(--page-subtle)] tabular-nums" ]
-                [ text "4 cards · 1200×630" ]
+            , div [ Attr.class "flex items-center gap-3 shrink-0" ]
+                [ span [ Attr.class "font-mono text-[11px] text-[var(--page-subtle)] tabular-nums" ]
+                    [ text "4 cards · 1200×630" ]
+                , Controls.viewBar
+                    { theme = config.theme
+                    , motionPlaying = config.motionPlaying
+                    , onToggleTheme = config.onToggleTheme
+                    , onToggleMotion = config.onToggleMotion
+                    }
+                ]
             ]
         , h1 [ Attr.class "font-display font-semibold text-2xl sm:text-[2rem] leading-[1.12] tracking-[-0.03em] text-[var(--page-fg)]" ]
             [ text "Open Graph Studio" ]
         , p [ Attr.class "text-[14.5px] leading-relaxed text-[var(--page-muted)] text-pretty" ]
-            [ text "1200×630 social cards for the home page, blog index, twig, and auto-generated blog posts, built with the site's Grainient surfaces, squircles, Bayer dither badges, and Shiki palettes. Toggle Light/Dark below to inspect both themes." ]
+            [ text "1200×630 social cards for the home page, blog index, twig, and auto-generated blog posts, built with the site's Grainient surfaces, squircles, Bayer dither badges, and Shiki palettes. Toggle Light/Dark above to inspect both themes." ]
         , div
             [ Attr.attribute "role" "separator"
             , Attr.class "pt-4 pb-1 flex items-center justify-center text-[var(--page-subtle)]/65"
@@ -594,36 +603,7 @@ viewUtilityBar config =
                     ]
                     [ text "Blog" ]
                 ]
-            , div [ Attr.class "flex items-center gap-x-4" ]
-                [ button
-                    [ Attr.type_ "button"
-                    , Events.onClick config.onToggleTheme
-                    , Attr.class ("inline-flex items-center min-h-11 sm:min-h-7 text-[var(--page-muted)] hover:text-[var(--page-fg)] transition-colors duration-150 rounded-xs " ++ focusRing)
-                    ]
-                    [ text
-                        (case config.theme of
-                            Dark ->
-                                "Light"
-
-                            Light ->
-                                "Dark"
-                        )
-                    ]
-                , button
-                    [ Attr.type_ "button"
-                    , Events.onClick config.onToggleMotion
-                    , Attr.class ("inline-flex items-center min-h-11 sm:min-h-7 text-[var(--page-subtle)] hover:text-[var(--page-fg)] transition-colors duration-150 rounded-xs " ++ focusRing)
-                    ]
-                    [ text
-                        (if config.motionPlaying then
-                            "Pause"
-
-                         else
-                            "Play"
-                        )
-                    ]
-                , span [ Attr.class "tabular-nums" ] [ text config.currentYear ]
-                ]
+            , span [ Attr.class "tabular-nums" ] [ text config.currentYear ]
             ]
         ]
 

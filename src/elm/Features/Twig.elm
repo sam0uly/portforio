@@ -29,6 +29,7 @@ import Http
 import Json.Decode as Decode exposing (Decoder)
 import Svg exposing (path, rect, svg)
 import Svg.Attributes as SvgAttr
+import UI.Controls as Controls
 
 
 type alias DocPage =
@@ -370,22 +371,12 @@ installCommand =
     "go install samouly.fun/twig@latest"
 
 
-footerConfig : ViewConfig msg -> { onToggleTheme : msg, onToggleMotion : msg, theme : Theme, motionPlaying : Bool, currentYear : String }
-footerConfig config =
-    { onToggleTheme = config.onToggleTheme
-    , onToggleMotion = config.onToggleMotion
-    , theme = config.theme
-    , motionPlaying = config.motionPlaying
-    , currentYear = config.currentYear
-    }
-
-
 viewLanding : ViewConfig msg -> Model -> Html msg
 viewLanding config model =
     div [ Attr.class "flex flex-col pointer-events-auto" ]
         [ viewLandingHero config model
         , viewLandingWhy
-        , Blog.viewFooterUtilityBar (footerConfig config) "/" "Back to portfolio" config.onBackHome
+        , Blog.viewFooterUtilityBar config.currentYear "/" "Back to portfolio" config.onBackHome
         ]
 
 
@@ -410,7 +401,13 @@ viewLandingHero config model =
                     ]
                     [ text "twig" ]
                 , div [ Attr.class "flex flex-wrap items-center gap-2" ]
-                    [ a
+                    [ Controls.viewBar
+                        { theme = config.theme
+                        , motionPlaying = config.motionPlaying
+                        , onToggleTheme = config.onToggleTheme
+                        , onToggleMotion = config.onToggleMotion
+                        }
+                    , a
                         [ Attr.href "/"
                         , onInternalLinkClick config.onBackHome
                         , Attr.class
@@ -572,7 +569,7 @@ viewDocPage config model slug =
             div [ Attr.class "flex flex-col pointer-events-auto pt-10 xl:pt-0 space-y-6" ]
                 [ p [ Attr.class "font-mono text-sm text-[var(--page-subtle)]" ]
                     [ text "Documentation page not found." ]
-                , Blog.viewFooterUtilityBar (footerConfig config) "/twig" "Twig overview" config.onOpenTwigLanding
+                , Blog.viewFooterUtilityBar config.currentYear "/twig" "Twig overview" config.onOpenTwigLanding
                 ]
 
         Just doc ->
@@ -598,7 +595,7 @@ viewDocPage config model slug =
                   else
                     Blog.viewArticleBlocks articleConfig doc.blocks
                 , viewAdjacentNav config prevDoc nextDoc
-                , Blog.viewFooterUtilityBar (footerConfig config) "/twig" "Twig overview" config.onOpenTwigLanding
+                , Blog.viewFooterUtilityBar config.currentYear "/twig" "Twig overview" config.onOpenTwigLanding
                 ]
 
 
@@ -630,11 +627,17 @@ viewDocHeader config doc =
                         ]
                 ]
             , div [ Attr.class "flex items-center gap-x-2" ]
-                [ a
+                [ Controls.viewBar
+                    { theme = config.theme
+                    , motionPlaying = config.motionPlaying
+                    , onToggleTheme = config.onToggleTheme
+                    , onToggleMotion = config.onToggleMotion
+                    }
+                , a
                     [ Attr.href "/twig"
                     , onInternalLinkClick config.onOpenTwigLanding
                     , Attr.class
-                        ("inline-flex items-center px-2.5 py-1 btn-squircle bg-[var(--surface-2)] hover:bg-[var(--tab-bg)] font-mono text-[11px] text-[var(--page-muted)] hover:text-[var(--page-fg)] transition-colors duration-150 "
+                        ("inline-flex items-center px-2.5 h-7 btn-squircle bg-[var(--surface-2)] hover:bg-[var(--tab-bg)] font-mono text-[11px] text-[var(--page-muted)] hover:text-[var(--page-fg)] transition-colors duration-150 "
                             ++ focusRing
                         )
                     ]
@@ -643,7 +646,7 @@ viewDocHeader config doc =
                     [ Attr.href "/"
                     , onInternalLinkClick config.onBackHome
                     , Attr.class
-                        ("group inline-flex items-center gap-x-1 px-2.5 py-1 btn-squircle bg-[#8b75ff]/12 hover:bg-[#8b75ff]/22 font-mono text-[11px] text-[var(--callout-note-bg)] light:text-[#443299] transition-colors duration-150 "
+                        ("group inline-flex items-center gap-x-1 px-2.5 h-7 btn-squircle bg-[#8b75ff]/12 hover:bg-[#8b75ff]/22 font-mono text-[11px] text-[var(--callout-note-bg)] light:text-[#443299] transition-colors duration-150 "
                             ++ focusRing
                         )
                     ]
@@ -1088,10 +1091,10 @@ viewMobileSlidingTabs isInteractive activeIdx ( firstLabel, firstMsg ) ( secondL
     div
         [ Attr.attribute "role" "tablist"
         , Attr.attribute "aria-label" "Documentation sections"
-        , Attr.class "relative inline-grid grid-cols-2 w-44 p-0.5 box-squircle bg-[var(--surface-2)]"
+        , Attr.class "relative inline-grid grid-cols-2 w-44 p-1 box-squircle bg-[var(--surface-2)]"
         ]
         [ div
-            [ Attr.class "pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc((100%-4px)/2)] box-squircle bg-[var(--tab-bg)] transition-transform duration-200 ease-out"
+            [ Attr.class "pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/2)] btn-squircle bg-[var(--tab-bg)] transition-transform duration-200 ease-out"
             , Attr.style "transform" ("translate3d(" ++ String.fromInt (activeIdx * 100) ++ "%, 0, 0)")
             ]
             []

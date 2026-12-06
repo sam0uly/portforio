@@ -20,6 +20,7 @@ import Html.Events as Events
 import Json.Decode as Decode
 import Svg exposing (path, rect, svg)
 import Svg.Attributes as SvgAttr
+import UI.Controls as Controls
 
 
 type alias Model =
@@ -138,6 +139,12 @@ view config requestedPath model =
                         , Attr.class ("inline-flex items-center gap-x-1.5 px-3 py-2 btn-squircle bg-[var(--surface-1)] hover:bg-[var(--surface-2)] border border-[var(--code-border)] font-mono text-xs text-[var(--page-muted)] hover:text-[var(--page-fg)] transition-colors duration-150 " ++ focusRing)
                         ]
                         [ text "Writing" ]
+                    , Controls.viewBar
+                        { theme = config.theme
+                        , motionPlaying = config.motionPlaying
+                        , onToggleTheme = config.onToggleTheme
+                        , onToggleMotion = config.onToggleMotion
+                        }
                     ]
                 , div [ Attr.class "w-full" ]
                     [ viewUtilityBar config ]
@@ -171,34 +178,13 @@ viewDesktopEscapeWing config morphProgress tintStyle overlayHtml =
                     , viewWingLink config "/blog" "Writing" BlogIndex
                     ]
                 ]
-            , div [ Attr.class "pt-3 border-t border-[var(--page-line)] flex items-center justify-between font-mono text-[11px]" ]
-                [ button
-                    [ Attr.type_ "button"
-                    , Events.onClick config.onToggleTheme
-                    , Attr.class ("text-[var(--page-muted)] hover:text-[var(--page-fg)] transition-colors duration-150 cursor-pointer rounded-xs " ++ focusRing)
-                    ]
-                    [ text
-                        (case config.theme of
-                            Dark ->
-                                "Light"
-
-                            Light ->
-                                "Dark"
-                        )
-                    ]
-                , button
-                    [ Attr.type_ "button"
-                    , Events.onClick config.onToggleMotion
-                    , Attr.class ("text-[var(--page-subtle)] hover:text-[var(--page-fg)] transition-colors duration-150 cursor-pointer rounded-xs " ++ focusRing)
-                    ]
-                    [ text
-                        (if config.motionPlaying then
-                            "Pause"
-
-                         else
-                            "Play"
-                        )
-                    ]
+            , div [ Attr.class "pt-3 border-t border-[var(--page-line)] flex items-center justify-start" ]
+                [ Controls.viewBar
+                    { theme = config.theme
+                    , motionPlaying = config.motionPlaying
+                    , onToggleTheme = config.onToggleTheme
+                    , onToggleMotion = config.onToggleMotion
+                    }
                 ]
             ]
         ]
@@ -233,36 +219,7 @@ viewUtilityBar config =
                 ]
                 [ text "Blog" ]
             ]
-        , div [ Attr.class "flex items-center gap-x-4" ]
-            [ button
-                [ Attr.type_ "button"
-                , Events.onClick config.onToggleTheme
-                , Attr.class ("inline-flex items-center min-h-11 sm:min-h-7 text-[var(--page-muted)] hover:text-[var(--page-fg)] transition-colors duration-150 cursor-pointer rounded-xs " ++ focusRing)
-                ]
-                [ text
-                    (case config.theme of
-                        Dark ->
-                            "Light"
-
-                        Light ->
-                            "Dark"
-                    )
-                ]
-            , button
-                [ Attr.type_ "button"
-                , Events.onClick config.onToggleMotion
-                , Attr.class ("inline-flex items-center min-h-11 sm:min-h-7 text-[var(--page-muted)] hover:text-[var(--page-fg)] transition-colors duration-150 cursor-pointer rounded-xs " ++ focusRing)
-                ]
-                [ text
-                    (if config.motionPlaying then
-                        "Pause"
-
-                     else
-                        "Play"
-                    )
-                ]
-            , span [ Attr.class "tabular-nums" ] [ text ("© " ++ config.currentYear) ]
-            ]
+        , span [ Attr.class "tabular-nums" ] [ text ("© " ++ config.currentYear) ]
         ]
 
 

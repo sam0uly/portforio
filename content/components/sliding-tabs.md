@@ -58,14 +58,14 @@ const activeIndex = computed(() =>
 
 <template>
   <div
-    class="relative inline-grid p-0.5 rounded-[12px] bg-zinc-900/70"
+    class="relative inline-grid p-1 rounded-[14px] bg-zinc-900/70"
     :style="{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }"
   >
     <div
       aria-hidden="true"
-      class="pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 rounded-[10px] bg-zinc-800 transition-transform duration-200 ease-out"
+      class="pointer-events-none absolute top-1 bottom-1 left-1 rounded-[10px] bg-zinc-800 transition-transform duration-200 ease-out"
       :style="{
-        width: `calc((100% - 4px) / ${options.length})`,
+        width: `calc((100% - 8px) / ${options.length})`,
         transform: `translate3d(${activeIndex * 100}%, 0, 0)`,
       }"
     />
@@ -124,14 +124,14 @@ export function SlidingTabs({
 
   return (
     <div
-      className="relative inline-grid p-0.5 rounded-[12px] bg-zinc-900/70"
+      className="relative inline-grid p-1 rounded-[14px] bg-zinc-900/70"
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 rounded-[10px] bg-zinc-800 transition-transform duration-200 ease-out"
+        className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-[10px] bg-zinc-800 transition-transform duration-200 ease-out"
         style={{
-          width: `calc((100% - 4px) / ${options.length})`,
+          width: `calc((100% - 8px) / ${options.length})`,
           transform: `translate3d(${activeIndex * 100}%, 0, 0)`,
         }}
       />
@@ -185,13 +185,13 @@ view onSelect active options =
                 |> Maybe.withDefault 0
     in
     div
-        [ Attr.class "relative inline-grid p-0.5 rounded-[12px] bg-zinc-900/70"
+        [ Attr.class "relative inline-grid p-1 rounded-[14px] bg-zinc-900/70"
         , Attr.style "grid-template-columns" ("repeat(" ++ String.fromInt count ++ ", minmax(0, 1fr))")
         ]
         (div
             [ Attr.attribute "aria-hidden" "true"
-            , Attr.class "pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 rounded-[10px] bg-zinc-800 transition-transform duration-200 ease-out"
-            , Attr.style "width" ("calc((100% - 4px) / " ++ String.fromInt count ++ ")")
+            , Attr.class "pointer-events-none absolute top-1 bottom-1 left-1 rounded-[10px] bg-zinc-800 transition-transform duration-200 ease-out"
+            , Attr.style "width" ("calc((100% - 8px) / " ++ String.fromInt count ++ ")")
             , Attr.style "transform" ("translate3d(" ++ String.fromInt (activeIdx * 100) ++ "%, 0, 0)")
             ]
             []

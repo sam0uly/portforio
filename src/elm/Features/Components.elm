@@ -28,6 +28,7 @@ import Http
 import Json.Decode as Decode exposing (Decoder)
 import Svg exposing (path, rect, svg)
 import Svg.Attributes as SvgAttr
+import UI.Controls as Controls
 
 
 type FrameworkId
@@ -666,7 +667,7 @@ viewIndex config model =
     in
     div [ Attr.class "flex flex-col pointer-events-auto space-y-8" ]
         [ section [ Attr.class "space-y-3" ]
-            [ div [ Attr.class "flex items-center justify-between gap-x-4" ]
+            [ div [ Attr.class "flex flex-wrap items-center justify-between gap-x-4 gap-y-2" ]
                 [ a
                     [ Attr.href "/"
                     , onInternalLinkClick config.onBackHome
@@ -678,8 +679,16 @@ viewIndex config model =
                     [ chevronLeftIcon
                     , span [] [ text "Portfolio" ]
                     ]
-                , span [ Attr.class "font-mono text-[11px] text-[var(--page-subtle)] tabular-nums" ]
-                    [ text (String.fromInt (List.length model.items) ++ " components · Vue · React · Elm") ]
+                , div [ Attr.class "flex items-center gap-3 shrink-0" ]
+                    [ span [ Attr.class "font-mono text-[11px] text-[var(--page-subtle)] tabular-nums" ]
+                        [ text (String.fromInt (List.length model.items) ++ " components · Vue · React · Elm") ]
+                    , Controls.viewBar
+                        { theme = config.theme
+                        , motionPlaying = config.motionPlaying
+                        , onToggleTheme = config.onToggleTheme
+                        , onToggleMotion = config.onToggleMotion
+                        }
+                    ]
                 ]
             , h1 [ Attr.class "font-display font-semibold text-2xl sm:text-[2.125rem] leading-[1.08] tracking-[-0.03em] text-[var(--page-fg)]" ]
                 [ text "Samponents" ]
@@ -766,7 +775,15 @@ viewDetail config model slug =
     case findBySlug slug model of
         Nothing ->
             div [ Attr.class "flex flex-col pointer-events-auto space-y-6 py-6" ]
-                [ bayerBadge "404" "var(--callout-warn-bg)" "var(--callout-warn-fg)"
+                [ div [ Attr.class "flex items-center justify-between gap-x-4" ]
+                    [ bayerBadge "404" "var(--callout-warn-bg)" "var(--callout-warn-fg)"
+                    , Controls.viewBar
+                        { theme = config.theme
+                        , motionPlaying = config.motionPlaying
+                        , onToggleTheme = config.onToggleTheme
+                        , onToggleMotion = config.onToggleMotion
+                        }
+                    ]
                 , div [ Attr.class "space-y-2" ]
                     [ h1 [ Attr.class "font-display font-semibold text-2xl text-[var(--page-fg)]" ]
                         [ text "Component not found" ]
@@ -809,7 +826,7 @@ viewDetail config model slug =
             in
             div [ Attr.class "flex flex-col pointer-events-auto space-y-8" ]
                 [ section [ Attr.class "space-y-3" ]
-                    [ div [ Attr.class "flex items-center justify-between gap-x-4" ]
+                    [ div [ Attr.class "flex flex-wrap items-center justify-between gap-x-4 gap-y-2" ]
                         [ a
                             [ Attr.href "/components"
                             , onInternalLinkClick config.onOpenComponentsIndex
@@ -821,7 +838,15 @@ viewDetail config model slug =
                             [ chevronLeftIcon
                             , span [] [ text "Components" ]
                             ]
-                        , bayerBadge item.category "var(--callout-note-bg)" "var(--callout-note-fg)"
+                        , div [ Attr.class "flex items-center gap-3 shrink-0" ]
+                            [ bayerBadge item.category "var(--callout-note-bg)" "var(--callout-note-fg)"
+                            , Controls.viewBar
+                                { theme = config.theme
+                                , motionPlaying = config.motionPlaying
+                                , onToggleTheme = config.onToggleTheme
+                                , onToggleMotion = config.onToggleMotion
+                                }
+                            ]
                         ]
                     , h1 [ Attr.class "font-display font-semibold text-2xl sm:text-[2rem] leading-[1.1] tracking-[-0.03em] text-[var(--page-fg)]" ]
                         [ text item.title ]
@@ -842,9 +867,9 @@ viewDetail config model slug =
                     ]
                 , section [ Attr.class "space-y-5" ]
                     [ div [ Attr.class "flex flex-wrap items-center justify-between gap-3" ]
-                        [ div [ Attr.class "relative inline-grid grid-cols-3 w-full sm:w-[17rem] p-0.5 box-squircle bg-[var(--surface-2)]" ]
+                        [ div [ Attr.class "relative inline-grid grid-cols-3 w-full sm:w-[17rem] p-1 box-squircle bg-[var(--surface-2)]" ]
                             [ div
-                                [ Attr.class "pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc((100%-4px)/3)] box-squircle bg-[var(--tab-bg)] transition-transform duration-200 ease-out"
+                                [ Attr.class "pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] btn-squircle bg-[var(--tab-bg)] transition-transform duration-200 ease-out"
                                 , Attr.style "transform" ("translate3d(" ++ String.fromInt (fwIdx * 100) ++ "%, 0, 0)")
                                 ]
                                 []
@@ -1079,8 +1104,8 @@ viewMiniPreview config model kind =
                 ]
 
         "sliding-tabs" ->
-            div [ Attr.class "relative inline-grid grid-cols-3 w-44 p-0.5 box-squircle bg-[var(--surface-2)] font-mono text-[10px]" ]
-                [ div [ Attr.class "pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc((100%-4px)/3)] box-squircle bg-[var(--tab-bg)]" ] []
+            div [ Attr.class "relative inline-grid grid-cols-3 w-44 p-1 box-squircle bg-[var(--surface-2)] font-mono text-[10px]" ]
+                [ div [ Attr.class "pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] btn-squircle bg-[var(--tab-bg)]" ] []
                 , span [ Attr.class "relative z-10 py-1 text-center text-[var(--page-fg)] font-medium" ] [ text "All" ]
                 , span [ Attr.class "relative z-10 py-1 text-center text-[var(--page-subtle)]" ] [ text "Merged" ]
                 , span [ Attr.class "relative z-10 py-1 text-center text-[var(--page-subtle)]" ] [ text "Open" ]
@@ -1498,9 +1523,9 @@ viewInteractivePreview config model kind =
                         ]
                         [ text label ]
             in
-            div [ Attr.class "relative inline-grid grid-cols-3 w-64 p-0.5 box-squircle bg-[var(--page-bg)]" ]
+            div [ Attr.class "relative inline-grid grid-cols-3 w-64 p-1 box-squircle bg-[var(--page-bg)]" ]
                 [ div
-                    [ Attr.class "pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc((100%-4px)/3)] box-squircle bg-[var(--tab-bg)] transition-transform duration-200 ease-out"
+                    [ Attr.class "pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] btn-squircle bg-[var(--tab-bg)] transition-transform duration-200 ease-out"
                     , Attr.style "transform" ("translate3d(" ++ String.fromInt (model.previewTab * 100) ++ "%, 0, 0)")
                     ]
                     []
@@ -1735,9 +1760,9 @@ viewInteractivePreview config model kind =
                         [ text lbl ]
             in
             div [ Attr.class "w-full max-w-md space-y-2.5" ]
-                [ div [ Attr.class "relative inline-grid grid-cols-3 w-56 p-0.5 box-squircle bg-[var(--page-bg)]" ]
+                [ div [ Attr.class "relative inline-grid grid-cols-3 w-56 p-1 box-squircle bg-[var(--page-bg)]" ]
                     [ div
-                        [ Attr.class "pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc((100%-4px)/3)] box-squircle bg-[var(--tab-bg)] transition-transform duration-200"
+                        [ Attr.class "pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] btn-squircle bg-[var(--tab-bg)] transition-transform duration-200"
                         , Attr.style "transform" ("translate3d(" ++ String.fromInt (model.previewBentoFilter * 100) ++ "%, 0, 0)")
                         ]
                         []
@@ -2195,36 +2220,7 @@ viewUtilityBar config backHref backLabel backMsg =
                     ]
                     [ text "Blog" ]
                 ]
-            , div [ Attr.class "flex items-center gap-x-4" ]
-                [ button
-                    [ Attr.type_ "button"
-                    , Events.onClick config.onToggleTheme
-                    , Attr.class ("inline-flex items-center min-h-11 sm:min-h-7 text-[var(--page-muted)] hover:text-[var(--page-fg)] transition-colors duration-150 cursor-pointer rounded-xs " ++ focusRing)
-                    ]
-                    [ text
-                        (case config.theme of
-                            Dark ->
-                                "Light"
-
-                            Light ->
-                                "Dark"
-                        )
-                    ]
-                , button
-                    [ Attr.type_ "button"
-                    , Events.onClick config.onToggleMotion
-                    , Attr.class ("inline-flex items-center min-h-11 sm:min-h-7 text-[var(--page-muted)] hover:text-[var(--page-fg)] transition-colors duration-150 cursor-pointer rounded-xs " ++ focusRing)
-                    ]
-                    [ text
-                        (if config.motionPlaying then
-                            "Pause"
-
-                         else
-                            "Play"
-                        )
-                    ]
-                , span [ Attr.class "tabular-nums" ] [ text ("© " ++ config.currentYear) ]
-                ]
+            , span [ Attr.class "tabular-nums" ] [ text ("© " ++ config.currentYear) ]
             ]
         ]
 

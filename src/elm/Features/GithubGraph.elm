@@ -1520,13 +1520,13 @@ viewSlidingTabs toMsg active =
             "translate3d(" ++ String.fromInt (activeIdx * 100) ++ "%, 0, 0)"
     in
     div
-        [ Attr.class "relative grid grid-cols-3 p-0.5 btn-squircle bg-[var(--code-bg)] font-mono text-[10.5px]"
+        [ Attr.class "relative grid grid-cols-3 p-1 box-squircle bg-[var(--code-bg)] font-mono text-[10.5px]"
         , Attr.attribute "role" "tablist"
         , Attr.attribute "aria-label" "Filter pull requests"
         ]
         (div
             [ Attr.attribute "aria-hidden" "true"
-            , Attr.class "pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc((100%-4px)/3)] btn-squircle bg-[var(--tab-bg)] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            , Attr.class "pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] btn-squircle bg-[var(--tab-bg)] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
             , Attr.style "transform" slideTransform
             ]
             []
