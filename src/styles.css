@@ -167,6 +167,11 @@
   corner-shape: squircle;
 }
 
+.pill-squircle {
+  border-radius: 0.7rem;
+  corner-shape: squircle;
+}
+
 .code-squircle {
   border-radius: 0.45rem;
   corner-shape: squircle;
@@ -233,6 +238,16 @@
   opacity: 0;
   transition: opacity 150ms ease;
   will-change: transform, opacity;
+}
+
+.controls-slide-pill {
+  opacity: 0;
+  width: 0;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease;
+  will-change: transform, width, opacity;
 }
 
 .work-drawer-body {
@@ -456,6 +471,10 @@
     border-radius: 0.6rem;
   }
 
+  .pill-squircle {
+    border-radius: 0.35rem;
+  }
+
   .code-squircle {
     border-radius: 0.3rem;
   }
@@ -624,6 +643,171 @@
   .og-squircle-sm {
     border-radius: 1.4cqw;
   }
+}
+
+.morph-sun-core {
+  transform-origin: 8px 8px;
+  stroke-dasharray: 20 24;
+}
+
+[data-theme="dark"] .morph-sun-core {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+  transition:
+    stroke-dashoffset 380ms cubic-bezier(0.22, 1, 0.36, 1) 70ms,
+    transform 380ms cubic-bezier(0.22, 1, 0.36, 1) 50ms,
+    opacity 120ms ease 50ms;
+}
+
+[data-theme="light"] .morph-sun-core {
+  stroke-dashoffset: 22;
+  opacity: 0;
+  transform: scale(0.72) rotate(-45deg);
+  transition:
+    stroke-dashoffset 240ms cubic-bezier(0.4, 0, 1, 1),
+    transform 260ms cubic-bezier(0.4, 0, 1, 1),
+    opacity 110ms ease 140ms;
+}
+
+.morph-sun-rays {
+  transform-origin: 8px 8px;
+}
+
+[data-theme="dark"] .morph-sun-rays {
+  transform: rotate(0deg) scale(1);
+  transition: transform 440ms cubic-bezier(0.22, 1, 0.36, 1) 40ms;
+}
+
+[data-theme="light"] .morph-sun-rays {
+  transform: rotate(45deg) scale(0.75);
+  transition: transform 280ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.morph-sun-ray {
+  stroke-dasharray: 10 14;
+}
+
+[data-theme="dark"] .morph-sun-ray {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transition:
+    stroke-dashoffset 280ms cubic-bezier(0.22, 1, 0.36, 1) calc(100ms + var(--ray-i, 0) * 18ms),
+    opacity 90ms ease calc(90ms + var(--ray-i, 0) * 18ms);
+}
+
+[data-theme="light"] .morph-sun-ray {
+  stroke-dashoffset: 12;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 180ms cubic-bezier(0.4, 0, 1, 1) calc(var(--ray-i, 0) * 10ms),
+    opacity 80ms ease calc(100ms + var(--ray-i, 0) * 10ms);
+}
+
+.morph-moon {
+  transform-origin: 8px 8px;
+  stroke-dasharray: 40 44;
+}
+
+[data-theme="light"] .morph-moon {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transform: rotate(0deg) scale(1);
+  transition:
+    stroke-dashoffset 440ms cubic-bezier(0.22, 1, 0.36, 1) 70ms,
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1) 50ms,
+    opacity 100ms ease 60ms;
+}
+
+[data-theme="dark"] .morph-moon {
+  stroke-dashoffset: 42;
+  opacity: 0;
+  transform: rotate(-35deg) scale(0.82);
+  transition:
+    stroke-dashoffset 240ms cubic-bezier(0.4, 0, 1, 1),
+    transform 260ms cubic-bezier(0.4, 0, 1, 1),
+    opacity 100ms ease 140ms;
+}
+
+.morph-spine {
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-playing="true"] .morph-spine {
+  transform: translateX(0);
+}
+
+[data-playing="false"] .morph-spine {
+  transform: translateX(-0.75px);
+}
+
+.morph-pause-right {
+  stroke-dasharray: 10 14;
+}
+
+[data-playing="true"] .morph-pause-right {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    stroke-dashoffset 320ms cubic-bezier(0.22, 1, 0.36, 1) 80ms,
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1) 60ms,
+    opacity 90ms ease 70ms;
+}
+
+[data-playing="false"] .morph-pause-right {
+  stroke-dashoffset: 12;
+  opacity: 0;
+  transform: translateX(-2px);
+  transition:
+    stroke-dashoffset 200ms cubic-bezier(0.4, 0, 1, 1),
+    transform 220ms cubic-bezier(0.4, 0, 1, 1),
+    opacity 90ms ease 110ms;
+}
+
+.morph-play-chevron {
+  stroke-dasharray: 20 24;
+}
+
+[data-playing="false"] .morph-play-chevron {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transition:
+    stroke-dashoffset 360ms cubic-bezier(0.22, 1, 0.36, 1) 60ms,
+    opacity 80ms ease 50ms;
+}
+
+[data-playing="true"] .morph-play-chevron {
+  stroke-dashoffset: 22;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 220ms cubic-bezier(0.4, 0, 1, 1),
+    opacity 90ms ease 130ms;
+}
+
+.morph-blog-head {
+  transform: translateX(0);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.morph-blog-shaft {
+  stroke-dasharray: 10 14;
+  stroke-dashoffset: 12;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 120ms ease;
+}
+
+.morph-blog-btn:hover .morph-blog-head,
+.morph-blog-btn:focus-visible .morph-blog-head {
+  transform: translateX(1.75px);
+}
+
+.morph-blog-btn:hover .morph-blog-shaft,
+.morph-blog-btn:focus-visible .morph-blog-shaft {
+  stroke-dashoffset: 0;
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {

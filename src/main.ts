@@ -6,6 +6,7 @@ import { Elm } from './elm/Main.elm';
 import type { HeadingId, SeoMeta, ThemeName } from './types/elm';
 import { registerGrainientElement } from './web/grainient';
 import { createScrollController, type ScrollController } from './web/scroll';
+import { initControlsPill } from './web/controlsPill';
 import { initWorkPill } from './web/workPill';
 
 registerGrainientElement();
@@ -14,6 +15,7 @@ const locale =
   (Array.isArray(navigator.languages) && navigator.languages[0]) || navigator.language || 'en-US';
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 initWorkPill(reducedMotionQuery);
+initControlsPill(reducedMotionQuery);
 
 let hydratedBlogPosts = blogPosts;
 let hydratedTwigDocs = twigDocs;
