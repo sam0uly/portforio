@@ -25,10 +25,11 @@ import Html.Events as Events
 import Html.Lazy as Lazy
 import Json.Decode as Decode exposing (Decoder)
 import Process
-import Svg exposing (rect, svg)
+import Svg exposing (path, rect, svg)
 import Svg.Attributes as SvgAttr
 import Task
 import Time
+import UI.Controls as Controls
 import Url exposing (Url)
 
 
@@ -84,6 +85,11 @@ type CopyState
     | CopyFailed
 
 
+type CopyTarget
+    = CopyTargetEmail
+    | CopyTargetDiscord
+
+
 type alias Model =
     { navKey : Nav.Key
     , flags : Flags
@@ -112,6 +118,7 @@ type alias Model =
     , hoveredWork : Maybe String
     , githubGraph : GithubGraph.Model
     , copyState : CopyState
+    , copyTarget : Maybe CopyTarget
     , liveAnnouncement : String
     }
 
@@ -140,6 +147,7 @@ type Msg
     | FooterVisibilityChanged Bool
     | InitialHashJump HeadingId
     | CopyEmail
+    | CopyDiscord
     | GotClipboardResult Bool
     | ResetCopyState
     | ResetCodeCopy
@@ -157,6 +165,11 @@ siteOrigin =
 emailAddress : String
 emailAddress =
     "alasamouly@gmail.com"
+
+
+discordUsername : String
+discordUsername =
+    "o6.r"
 
 
 metaForRoute : Route -> Blog.Model -> Components.Model -> Twig.Model -> { title : String, description : String, canonical : String, ogType : String, ogImage : String, ogImageAlt : String, favicon : String }
@@ -450,6 +463,7 @@ init rawFlags url navKey =
       , hoveredWork = Nothing
       , githubGraph = githubModel
       , copyState = CopyIdle
+      , copyTarget = Nothing
       , liveAnnouncement = ""
       }
     , Cmd.batch
@@ -1004,29 +1018,60 @@ update msg model =
             )
 
         CopyEmail ->
-            ( { model | liveAnnouncement = "Copying email…" }
+            ( { model
+                | copyState = CopyIdle
+                , copyTarget = Just CopyTargetEmail
+                , liveAnnouncement = "Copying email…"
+              }
             , copyToClipboard emailAddress
+            )
+
+        CopyDiscord ->
+            ( { model
+                | copyState = CopyIdle
+                , copyTarget = Just CopyTargetDiscord
+                , liveAnnouncement = "Copying Discord username…"
+              }
+            , copyToClipboard discordUsername
             )
 
         GotClipboardResult succeeded ->
             if succeeded then
+                let
+                    announcement =
+                        case model.copyTarget of
+                            Just CopyTargetDiscord ->
+                                "Discord username copied to clipboard."
+
+                            _ ->
+                                "Email copied to clipboard."
+                in
                 ( { model
                     | copyState = CopySucceeded
-                    , liveAnnouncement = "Email copied to clipboard."
+                    , liveAnnouncement = announcement
                   }
                 , Process.sleep 2200 |> Task.perform (\_ -> ResetCopyState)
                 )
 
             else
+                let
+                    announcement =
+                        case model.copyTarget of
+                            Just CopyTargetDiscord ->
+                                "Clipboard unavailable. Discord username is o6.r."
+
+                            _ ->
+                                "Clipboard unavailable. Open the email link directly."
+                in
                 ( { model
                     | copyState = CopyFailed
-                    , liveAnnouncement = "Clipboard unavailable. Open the email link directly."
+                    , liveAnnouncement = announcement
                   }
                 , Process.sleep 2800 |> Task.perform (\_ -> ResetCopyState)
                 )
 
         ResetCopyState ->
-            ( { model | copyState = CopyIdle }, Cmd.none )
+            ( { model | copyState = CopyIdle, copyTarget = Nothing }, Cmd.none )
 
 
 startNavigation : Bool -> Route -> Model -> ( Model, Cmd Msg )
@@ -1551,10 +1596,10 @@ viewSheetBody model =
                                             prBtnDitherState model.prWing
                                     in
                                     div [ Attr.class "flex flex-col pointer-events-auto" ]
-                                        [ Lazy.lazy3 viewAbout model.flags.diveDepthMeters model.theme model.ditherTop
+                                        [ Lazy.lazy4 viewAbout model.flags.diveDepthMeters model.theme model.motionPlaying model.ditherTop
                                         , Lazy.lazy2 viewWork model.openWorkId model.hoveredWork
                                         , Lazy.lazy4 viewGithub model.theme prBtnDisplayOpen prBtnCoverage model.githubGraph
-                                        , Lazy.lazy4 viewContact model.flags.currentYear model.theme model.motionPlaying model.copyState
+                                        , Lazy.lazy2 viewContact model.copyState model.copyTarget
                                         ]
 
                                 BlogIndex ->
@@ -1759,18 +1804,29 @@ ditherCapSvg =
 -- 1. ABOUT
 
 
-viewAbout : String -> Theme -> DitherTop.Model -> Html Msg
-viewAbout diveDepthMeters theme ditherTopModel =
+viewAbout : String -> Theme -> Bool -> DitherTop.Model -> Html Msg
+viewAbout diveDepthMeters theme motionPlaying ditherTopModel =
     section
         [ Attr.id "about"
         , Attr.attribute "aria-labelledby" "about-heading"
         , Attr.class "scroll-mt-8 flex flex-col gap-y-3 sm:grid sm:grid-cols-[2.75rem_1fr] sm:gap-x-6 sm:items-start"
         ]
         [ Lazy.lazy viewVerticalLabel "About"
-        , div [ Attr.class "min-w-0 grid grid-cols-[1fr_auto] gap-x-4 sm:gap-x-5 items-start" ]
+        , div [ Attr.class "min-w-0 grid grid-cols-[1fr_auto] sm:grid-rows-[auto_auto_1fr] gap-x-4 sm:gap-x-5 items-start" ]
             [ Lazy.lazy viewAboutHeader ()
-            , div [ Attr.class "col-start-2 row-start-1 sm:row-span-2 shrink-0" ]
+            , div [ Attr.class "col-start-2 row-start-1 row-span-2 sm:justify-self-center shrink-0" ]
                 [ Lazy.lazy2 DitherTop.view theme ditherTopModel |> Html.map TopDitherMsg ]
+            , div [ Attr.class "col-start-1 row-start-2 mt-2 sm:col-start-2 sm:row-start-3 sm:mt-2 sm:justify-self-center" ]
+                [ Controls.viewHomeBar
+                    { theme = theme
+                    , motionPlaying = motionPlaying
+                    , onToggleTheme = ToggleTheme
+                    , onToggleMotion = ToggleMotion
+                    }
+                    { blogHref = "/blog"
+                    , onOpenBlog = Navigate BlogIndex
+                    }
+                ]
             , Lazy.lazy viewAboutBio diveDepthMeters
             ]
         ]
@@ -1778,7 +1834,7 @@ viewAbout diveDepthMeters theme ditherTopModel =
 
 viewAboutHeader : () -> Html Msg
 viewAboutHeader _ =
-    div [ Attr.class "flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline gap-x-3 gap-y-0.5 min-w-0 sm:pt-1" ]
+    div [ Attr.class "col-start-1 row-start-1 flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline gap-x-3 gap-y-0.5 min-w-0 sm:pt-1" ]
         [ h1
             [ Attr.id "about-heading"
             , Attr.attribute "translate" "no"
@@ -1792,7 +1848,7 @@ viewAboutHeader _ =
 
 viewAboutBio : String -> Html Msg
 viewAboutBio diveDepthMeters =
-    p [ Attr.class "col-span-2 sm:col-span-1 sm:col-start-1 mt-3 sm:mt-2.5 text-[14.5px] sm:text-[15px] leading-[1.62] text-pretty text-[var(--page-muted)]" ]
+    p [ Attr.class "col-span-2 row-start-3 sm:col-span-1 sm:col-start-1 sm:row-start-2 sm:row-span-2 mt-3 sm:mt-2.5 text-[14.5px] sm:text-[15px] leading-[1.62] text-pretty text-[var(--page-muted)]" ]
         [ text "Software engineer at "
         , a
             [ Attr.href "https://charm.land"
@@ -1885,43 +1941,70 @@ viewGithub theme prBtnDisplayOpen prBtnCoverage graphModel =
 -- 4. CONTACT
 
 
-viewContact : String -> Theme -> Bool -> CopyState -> Html Msg
-viewContact currentYear theme motionPlaying copyState =
+viewContact : CopyState -> Maybe CopyTarget -> Html Msg
+viewContact copyState copyTarget =
+    let
+        emailCopyState =
+            if copyTarget == Just CopyTargetEmail then
+                copyState
+
+            else
+                CopyIdle
+
+        isCopied =
+            emailCopyState == CopySucceeded
+    in
     section
         [ Attr.id "contact"
         , Attr.attribute "aria-labelledby" "contact-heading"
-        , Attr.class "scroll-mt-8 mt-12 sm:mt-14 flex flex-col gap-y-3 sm:grid sm:grid-cols-[2.75rem_1fr] sm:gap-x-6 sm:items-start"
+        , Attr.class "scroll-mt-8 mt-12 sm:mt-14 pb-4 sm:pb-6 flex flex-col gap-y-3 sm:grid sm:grid-cols-[2.75rem_1fr] sm:gap-x-6 sm:items-start"
         ]
         [ viewVerticalHeading "contact-heading" "Contact"
-        , div [ Attr.class "min-w-0 pt-0.5 space-y-3" ]
+        , div [ Attr.class "min-w-0 pt-0.5 space-y-3.5" ]
             [ p [ Attr.class "text-[14px] leading-relaxed text-pretty text-[var(--page-muted)]" ]
-                [ text "I'm here to talk about "
-                , span [ Attr.attribute "translate" "no", Attr.class "text-[var(--page-fg)]" ] [ text "Go" ]
-                , text " tooling, terminal interfaces, "
-                , span [ Attr.attribute "translate" "no", Attr.class "text-[var(--page-fg)]" ] [ text "NixOS" ]
-                , text ", and web engineering (all parts of it)."
+                [ text "I live on "
+                , span [ Attr.attribute "translate" "no", Attr.class "text-[var(--page-fg)] font-medium" ] [ text "Discord" ]
+                , text ". Email is for work and anything important."
                 ]
-            , div [ Attr.class "flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between gap-x-5 gap-y-1 text-sm" ]
-                [ div [ Attr.class "flex items-center justify-between sm:justify-start gap-x-3.5" ]
-                    [ a
+            , div [ Attr.class "box-squircle bg-[var(--surface-2)] px-3.5 py-2.5 flex items-center justify-between gap-3" ]
+                [ div [ Attr.class "min-w-0 flex items-center gap-2.5" ]
+                    [ mailIcon
+                    , a
                         [ Attr.href ("mailto:" ++ emailAddress)
                         , Attr.attribute "translate" "no"
                         , Attr.class
-                            ("inline-flex items-center min-h-11 sm:min-h-8 font-medium text-[var(--page-fg)] underline decoration-current/30 underline-offset-4 transition-[color,text-decoration-color] duration-150 hover:decoration-current break-all rounded-xs "
+                            ("font-mono text-[13px] font-medium text-[var(--page-fg)] underline decoration-current/30 underline-offset-4 transition-[color,text-decoration-color] duration-150 hover:decoration-current break-all rounded-xs "
                                 ++ focusRing
                             )
                         ]
                         [ text emailAddress ]
-                    , button
-                        [ Attr.type_ "button"
-                        , Events.onClick CopyEmail
-                        , Attr.class
-                            ("inline-flex items-center min-h-11 sm:min-h-8 font-mono text-xs text-[var(--page-subtle)] transition-colors duration-150 hover:text-[var(--page-fg)] rounded-xs "
-                                ++ focusRing
-                            )
-                        ]
+                    ]
+                , button
+                    [ Attr.type_ "button"
+                    , Events.onClick CopyEmail
+                    , Attr.attribute "aria-label"
+                        (if isCopied then
+                            "Copied email address"
+
+                         else
+                            "Copy email address"
+                        )
+                    , Attr.class
+                        ("shrink-0 btn-squircle px-2.5 py-1.5 inline-flex items-center gap-1.5 font-mono text-[11px] transition-colors duration-150 cursor-pointer "
+                            ++ (if isCopied then
+                                    "bg-[var(--tab-bg)] text-[var(--page-fg)]"
+
+                                else
+                                    "bg-[var(--surface-3)] hover:bg-[var(--tab-bg)] text-[var(--page-muted)] hover:text-[var(--page-fg)]"
+                               )
+                            ++ " "
+                            ++ focusRing
+                        )
+                    ]
+                    [ Blog.viewCopyIcon isCopied
+                    , span []
                         [ text
-                            (case copyState of
+                            (case emailCopyState of
                                 CopySucceeded ->
                                     "Copied"
 
@@ -1933,95 +2016,159 @@ viewContact currentYear theme motionPlaying copyState =
                             )
                         ]
                     ]
-                , div [ Attr.class "flex flex-wrap items-center gap-x-4 font-mono text-xs" ]
-                    [ viewSocialLink "GitHub" "https://github.com/sam0uly"
-                    , viewSocialLink "X" "https://x.com/sam0uly"
-                    , a
-                        [ Attr.href "/blog"
-                        , onInternalLinkClick (Navigate BlogIndex)
-                        , Attr.attribute "translate" "no"
-                        , Attr.class
-                            ("inline-flex items-center min-h-11 sm:min-h-8 text-[var(--page-muted)] transition-colors duration-150 hover:text-[var(--page-fg)] rounded-xs "
-                                ++ focusRing
-                            )
-                        ]
-                        [ text "Blog" ]
-                    , viewSocialLink "Charm" "https://charm.land"
-                    ]
                 ]
-            , div [ Attr.class "pt-2.5 border-t border-[var(--page-line)] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 font-mono text-[11px] text-[var(--page-subtle)]" ]
-                [ span [ Attr.class "tabular-nums" ]
-                    [ text "Egypt · Replies within 24\u{00A0}hours" ]
-                , div [ Attr.class "flex items-center gap-x-4" ]
-                    [ button
-                        [ Attr.type_ "button"
-                        , Events.onClick ToggleTheme
-                        , Attr.attribute "aria-label"
-                            (case theme of
-                                Dark ->
-                                    "Switch to Light Theme"
-
-                                Light ->
-                                    "Switch to Dark Theme"
-                            )
-                        , Attr.class
-                            ("inline-flex items-center min-h-11 sm:min-h-7 text-[var(--page-muted)] transition-colors duration-150 hover:text-[var(--page-fg)] rounded-xs "
-                                ++ focusRing
-                            )
-                        ]
-                        [ text
-                            (case theme of
-                                Dark ->
-                                    "Light"
-
-                                Light ->
-                                    "Dark"
-                            )
-                        ]
-                    , button
-                        [ Attr.type_ "button"
-                        , Events.onClick ToggleMotion
-                        , Attr.attribute "aria-pressed"
-                            (if motionPlaying then
-                                "false"
-
-                             else
-                                "true"
-                            )
-                        , Attr.class
-                            ("inline-flex items-center min-h-11 sm:min-h-7 text-[var(--page-subtle)] transition-colors duration-150 hover:text-[var(--page-fg)] rounded-xs "
-                                ++ focusRing
-                            )
-                        ]
-                        [ text
-                            (if motionPlaying then
-                                "Pause"
-
-                             else
-                                "Play"
-                            )
-                        ]
-                    , span [ Attr.class "tabular-nums" ]
-                        [ text currentYear ]
-                    ]
+            , div [ Attr.class "grid grid-cols-1 sm:grid-cols-6 gap-2" ]
+                [ viewContactCard
+                    { name = "GitHub"
+                    , handle = "@sam0uly"
+                    , note = "Go, TUIs & open source"
+                    , href = "https://github.com/sam0uly"
+                    , spanClass = "sm:col-span-2"
+                    }
+                , viewContactCard
+                    { name = "X"
+                    , handle = "@sam0uly"
+                    , note = "Builds & quick updates"
+                    , href = "https://x.com/sam0uly"
+                    , spanClass = "sm:col-span-2"
+                    }
+                , viewDiscordCard copyState copyTarget
+                , viewContactCard
+                    { name = "WhatsApp"
+                    , handle = "01112007898"
+                    , note = "Direct chat"
+                    , href = "https://wa.me/201112007898"
+                    , spanClass = "sm:col-span-3"
+                    }
+                , viewContactCard
+                    { name = "Charm"
+                    , handle = "charm.land"
+                    , note = "Where I build terminal tools"
+                    , href = "https://charm.land"
+                    , spanClass = "sm:col-span-3"
+                    }
                 ]
             ]
         ]
 
 
-viewSocialLink : String -> String -> Html Msg
-viewSocialLink labelText hrefUrl =
+viewDiscordCard : CopyState -> Maybe CopyTarget -> Html Msg
+viewDiscordCard copyState copyTarget =
+    let
+        discordCopyState =
+            if copyTarget == Just CopyTargetDiscord then
+                copyState
+
+            else
+                CopyIdle
+
+        isDiscordCopied =
+            discordCopyState == CopySucceeded
+
+        noteText =
+            case discordCopyState of
+                CopySucceeded ->
+                    "Copied to clipboard"
+
+                CopyFailed ->
+                    "Clipboard unavailable"
+
+                CopyIdle ->
+                    "Click to copy username"
+    in
+    button
+        [ Attr.type_ "button"
+        , Events.onClick CopyDiscord
+        , Attr.attribute "translate" "no"
+        , Attr.attribute "aria-label"
+            (if isDiscordCopied then
+                "Copied Discord username o6.r"
+
+             else
+                "Copy Discord username o6.r"
+            )
+        , Attr.class
+            ("group box-squircle px-3.5 py-2.5 flex flex-col gap-0.5 text-left transition-colors duration-150 cursor-pointer sm:col-span-2 "
+                ++ (if isDiscordCopied then
+                        "bg-[var(--surface-2)]"
+
+                    else
+                        "bg-[var(--surface-1)] hover:bg-[var(--surface-2)]"
+                   )
+                ++ " "
+                ++ focusRing
+            )
+        ]
+        [ div [ Attr.class "w-full flex items-center justify-between gap-2 text-[var(--page-subtle)] group-hover:text-[var(--page-fg)] transition-colors duration-150" ]
+            [ span [ Attr.class "text-[13.5px] font-medium text-[var(--page-fg)]" ]
+                [ text "Discord" ]
+            , Blog.viewCopyIcon isDiscordCopied
+            ]
+        , span [ Attr.class "font-mono text-[11px] text-[var(--page-subtle)] tabular-nums" ]
+            [ text discordUsername ]
+        , span [ Attr.class "text-[12px] text-[var(--page-muted)] mt-0.5" ]
+            [ text noteText ]
+        ]
+
+
+mailIcon : Html msg
+mailIcon =
+    svg
+        [ SvgAttr.viewBox "0 0 16 16"
+        , SvgAttr.fill "none"
+        , SvgAttr.class "size-[15px] shrink-0 text-[var(--page-subtle)]"
+        , Attr.attribute "aria-hidden" "true"
+        , Attr.attribute "focusable" "false"
+        ]
+        [ rect
+            [ SvgAttr.x "1.75"
+            , SvgAttr.y "3"
+            , SvgAttr.width "12.5"
+            , SvgAttr.height "10"
+            , SvgAttr.rx "1.75"
+            , SvgAttr.stroke "currentColor"
+            , SvgAttr.strokeWidth "1.35"
+            ]
+            []
+        , path
+            [ SvgAttr.d "M2.5 4.25L8 8.5L13.5 4.25"
+            , SvgAttr.stroke "currentColor"
+            , SvgAttr.strokeWidth "1.35"
+            , SvgAttr.strokeLinecap "round"
+            , SvgAttr.strokeLinejoin "round"
+            ]
+            []
+        ]
+
+
+viewContactCard : { name : String, handle : String, note : String, href : String, spanClass : String } -> Html msg
+viewContactCard card =
     a
-        [ Attr.href hrefUrl
+        [ Attr.href card.href
         , Attr.target "_blank"
         , Attr.rel "noopener noreferrer"
         , Attr.attribute "translate" "no"
         , Attr.class
-            ("inline-flex items-center min-h-11 sm:min-h-8 text-[var(--page-muted)] transition-colors duration-150 hover:text-[var(--page-fg)] rounded-xs "
+            ("group box-squircle bg-[var(--surface-1)] hover:bg-[var(--surface-2)] px-3.5 py-2.5 flex flex-col gap-0.5 transition-colors duration-150 "
+                ++ card.spanClass
+                ++ " "
                 ++ focusRing
             )
         ]
-        [ text labelText ]
+        [ div [ Attr.class "flex items-center justify-between gap-2" ]
+            [ span [ Attr.class "text-[13.5px] font-medium text-[var(--page-fg)]" ]
+                [ text card.name ]
+            , span
+                [ Attr.class "font-mono text-[11px] text-[var(--page-subtle)] group-hover:text-[var(--page-fg)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                , Attr.attribute "aria-hidden" "true"
+                ]
+                [ text "↗" ]
+            ]
+        , span [ Attr.class "font-mono text-[11px] text-[var(--page-subtle)] tabular-nums" ]
+            [ text card.handle ]
+        , span [ Attr.class "text-[12px] text-[var(--page-muted)] mt-0.5" ]
+            [ text card.note ]
+        ]
 
 
 viewFooter : Theme -> DitherFooter.Model -> Html Msg
