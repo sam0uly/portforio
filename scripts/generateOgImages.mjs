@@ -226,7 +226,7 @@ async function evalJs(cdp, sessionId, expression) {
   return result.result?.value;
 }
 
-async function captureCard(cdp, sessionId, cardId, outFile) {
+async function captureCard(cdp, sessionId, cardId, outFile, format = 'jpeg') {
   await evalJs(
     cdp,
     sessionId,
@@ -251,15 +251,19 @@ async function captureCard(cdp, sessionId, cardId, outFile) {
     })()`
   );
 
-  const { data } = await cdp.send(
-    'Page.captureScreenshot',
-    {
-      format: 'jpeg',
-      quality: 92,
-      clip: { x: 0, y: 0, width: WIDTH, height: HEIGHT, scale: 1 },
-    },
-    sessionId
-  );
+  const screenshotParams =
+    format === 'png'
+      ? {
+          format: 'png',
+          clip: { x: 0, y: 0, width: WIDTH, height: HEIGHT, scale: 1 },
+        }
+      : {
+          format: 'jpeg',
+          quality: 92,
+          clip: { x: 0, y: 0, width: WIDTH, height: HEIGHT, scale: 1 },
+        };
+
+  const { data } = await cdp.send('Page.captureScreenshot', screenshotParams, sessionId);
 
   writeFileSync(outFile, Buffer.from(data, 'base64'));
 }
@@ -333,10 +337,20 @@ async function main() {
       `(async () => {
         const deadline = Date.now() + 15000;
         while (Date.now() < deadline) {
-          if (document.getElementById('og-blog-1') && document.getElementById('og-twig-1') && document.getElementById('og-post-2')) break;
+          if (
+            document.getElementById('og-home-1') &&
+            document.getElementById('og-blog-1') &&
+            document.getElementById('og-twig-1') &&
+            document.getElementById('og-post-2')
+          ) break;
           await new Promise((r) => setTimeout(r, 50));
         }
-        if (!document.getElementById('og-blog-1') || !document.getElementById('og-twig-1') || !document.getElementById('og-post-2')) {
+        if (
+          !document.getElementById('og-home-1') ||
+          !document.getElementById('og-blog-1') ||
+          !document.getElementById('og-twig-1') ||
+          !document.getElementById('og-post-2')
+        ) {
           throw new Error('Timed out waiting for /og-images cards to render');
         }
         const style = document.createElement('style');
@@ -368,6 +382,19 @@ async function main() {
         return true;
       })()`
     );
+
+    const syncPublic = process.argv.includes('--sync-public');
+
+    const homeDistOut = join(DIST_DIR, 'og-image.jpg');
+    await captureCard(cdp, sessionId, 'og-home-1', homeDistOut, 'jpeg');
+    console.log(`[og] generated dist/og-image.jpg`);
+
+    if (syncPublic) {
+      await captureCard(cdp, sessionId, 'og-home-1', resolve(ROOT, 'public/og-image.jpg'), 'jpeg');
+      console.log(`[og] synced public/og-image.jpg`);
+      await captureCard(cdp, sessionId, 'og-home-1', resolve(ROOT, 'public/og-image.png'), 'png');
+      console.log(`[og] synced public/og-image.png`);
+    }
 
     const blogOut = join(OG_OUT_DIR, 'blog.jpg');
     await captureCard(cdp, sessionId, 'og-blog-1', blogOut);
