@@ -70,8 +70,14 @@ type cachedStatsPayload struct {
 	fetchedAt time.Time
 }
 
-// GitHubStatsService serves live GitHub contribution stats over HTTP with short TTL caching
-// and single-flight request deduplication.
+type inflightFetch struct {
+	done    chan struct{}
+	payload *cachedStatsPayload
+	err     error
+}
+
+// GitHubStatsService serves live GitHub contribution stats over HTTP with short TTL caching,
+// stale-while-revalidate serving, and single-flight request deduplication.
 type GitHubStatsService struct {
 	username        string
 	token           string
@@ -83,8 +89,7 @@ type GitHubStatsService struct {
 
 	mu       sync.Mutex
 	cached   *cachedStatsPayload
-	inflight chan struct{}
-	lastErr  error
+	inflight *inflightFetch
 }
 
 // NewGitHubStatsService constructs a GitHubStatsService with safe defaults.
@@ -107,7 +112,7 @@ func NewGitHubStatsService(cfg GitHubConfig) *GitHubStatsService {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
+		client = &http.Client{Timeout: 15 * time.Second}
 	}
 	logger := cfg.Logger
 	if logger == nil {
@@ -144,8 +149,7 @@ func (s *GitHubStatsService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	forceRefresh := r.URL.Query().Get("refresh") == "1" ||
-		strings.Contains(strings.ToLower(r.Header.Get("Cache-Control")), "no-cache")
+	forceRefresh := r.URL.Query().Get("refresh") == "1"
 
 	payload, cacheStatus, err := s.GetPayload(r.Context(), forceRefresh)
 	if err != nil {
@@ -177,77 +181,97 @@ func (s *GitHubStatsService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // GetPayload returns cached or freshly fetched GitHub stats bytes along with a cache status label
-// ("HIT", "MISS", or "STALE"). Concurrent callers share a single upstream fetch.
+// ("HIT", "MISS", or "STALE"). Stale cache entries are served immediately while a background refresh
+// updates the cache, and concurrent blocking callers share a single upstream fetch.
 func (s *GitHubStatsService) GetPayload(ctx context.Context, forceRefresh bool) (*cachedStatsPayload, string, error) {
-	for {
-		s.mu.Lock()
-		now := time.Now()
-		if s.cached != nil {
-			age := now.Sub(s.cached.fetchedAt)
-			if age < s.cacheTTL && (!forceRefresh || age < s.refreshCooldown) {
-				payload := s.cached
-				s.mu.Unlock()
-				return payload, "HIT", nil
-			}
-		}
-
-		if s.inflight != nil {
-			waitCh := s.inflight
+	s.mu.Lock()
+	now := time.Now()
+	if s.cached != nil {
+		age := now.Sub(s.cached.fetchedAt)
+		if age < s.cacheTTL && (!forceRefresh || age < s.refreshCooldown) {
+			payload := s.cached
 			s.mu.Unlock()
-			select {
-			case <-ctx.Done():
-				return nil, "", ctx.Err()
-			case <-waitCh:
-				// Check whether the completed fetch populated a fresh cache or failed.
-				s.mu.Lock()
-				if s.cached != nil && (s.lastErr != nil || time.Since(s.cached.fetchedAt) < s.cacheTTL) {
-					payload := s.cached
-					status := "MISS"
-					if s.lastErr != nil {
-						status = "STALE"
-					}
-					s.mu.Unlock()
-					return payload, status, nil
-				}
-				err := s.lastErr
-				s.mu.Unlock()
-				if err != nil {
-					return nil, "", err
-				}
-				continue
-			}
+			return payload, "HIT", nil
 		}
+		if !forceRefresh {
+			if s.inflight == nil {
+				s.startFlightLocked()
+			}
+			payload := s.cached
+			s.mu.Unlock()
+			return payload, "STALE", nil
+		}
+	}
 
-		doneCh := make(chan struct{})
-		s.inflight = doneCh
-		s.mu.Unlock()
+	flight := s.inflight
+	if flight == nil {
+		flight = s.startFlightLocked()
+	}
+	s.mu.Unlock()
+
+	select {
+	case <-ctx.Done():
+		return nil, "", ctx.Err()
+	case <-flight.done:
+	}
+
+	if flight.err == nil {
+		return flight.payload, "MISS", nil
+	}
+
+	s.mu.Lock()
+	stale := s.cached
+	s.mu.Unlock()
+
+	if stale != nil {
+		s.logger.Warn("github stats refresh failed; serving stale cache", "error", flight.err)
+		return stale, "STALE", nil
+	}
+	return nil, "", flight.err
+}
+
+func (s *GitHubStatsService) startFlightLocked() *inflightFetch {
+	flight := &inflightFetch{done: make(chan struct{})}
+	s.inflight = flight
+
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				s.mu.Lock()
+				if flight.err == nil && flight.payload == nil {
+					flight.err = fmt.Errorf("github stats fetch panic: %v", r)
+				}
+				if s.inflight == flight {
+					s.inflight = nil
+				}
+				close(flight.done)
+				s.mu.Unlock()
+			}
+		}()
 
 		// Use a detached timeout so one cancelled browser tab doesn't abort other waiters.
-		fetchCtx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+		fetchCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		payload, err := s.fetchAndEncode(fetchCtx)
 		cancel()
 
+		if err != nil {
+			s.logger.Warn("github stats fetch failed", "error", err)
+		}
+
 		s.mu.Lock()
-		s.inflight = nil
+		flight.payload = payload
+		flight.err = err
 		if err == nil {
 			s.cached = payload
-			s.lastErr = nil
-			close(doneCh)
-			s.mu.Unlock()
-			return payload, "MISS", nil
 		}
-
-		s.lastErr = err
-		stale := s.cached
-		close(doneCh)
+		if s.inflight == flight {
+			s.inflight = nil
+		}
+		close(flight.done)
 		s.mu.Unlock()
+	}()
 
-		if stale != nil {
-			s.logger.Warn("github stats refresh failed; serving stale cache", "error", err)
-			return stale, "STALE", nil
-		}
-		return nil, "", err
-	}
+	return flight
 }
 
 func (s *GitHubStatsService) fetchAndEncode(ctx context.Context) (*cachedStatsPayload, error) {
@@ -410,48 +434,81 @@ func doGraphQL[T any](ctx context.Context, s *GitHubStatsService, query string, 
 		return zero, fmt.Errorf("marshal graphql request: %w", err)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint, bytes.NewReader(reqBody))
-	if err != nil {
-		return zero, fmt.Errorf("build graphql request: %w", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+s.token)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "portforio-github-stats")
+	const maxAttempts = 2
+	for attempt := range maxAttempts {
+		req, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint, bytes.NewReader(reqBody))
+		if reqErr != nil {
+			return zero, fmt.Errorf("build graphql request: %w", reqErr)
+		}
+		req.Header.Set("Authorization", "Bearer "+s.token)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("User-Agent", "portforio-github-stats")
 
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return zero, fmt.Errorf("execute graphql request: %w", err)
-	}
-	defer func() {
+		resp, doErr := s.client.Do(req)
+		if doErr != nil {
+			if attempt == 0 && waitRetryDelay(ctx, 300*time.Millisecond) {
+				continue
+			}
+			return zero, fmt.Errorf("execute graphql request: %w", doErr)
+		}
+
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 		_ = resp.Body.Close()
-	}()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	if err != nil {
-		return zero, fmt.Errorf("read graphql response: %w", err)
-	}
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		snippet := string(body)
-		if len(snippet) > 300 {
-			snippet = snippet[:300]
+		if readErr != nil {
+			if attempt == 0 && waitRetryDelay(ctx, 300*time.Millisecond) {
+				continue
+			}
+			return zero, fmt.Errorf("read graphql response: %w", readErr)
 		}
-		return zero, fmt.Errorf("github graphql HTTP %d: %s", resp.StatusCode, snippet)
-	}
 
-	var parsed graphQLResponse[T]
-	if err := json.Unmarshal(body, &parsed); err != nil {
-		return zero, fmt.Errorf("unmarshal graphql response: %w", err)
-	}
-	if len(parsed.Errors) > 0 {
-		msgs := make([]string, len(parsed.Errors))
-		for i, e := range parsed.Errors {
-			msgs[i] = e.Message
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			if isRetryableStatus(resp.StatusCode) && attempt == 0 && waitRetryDelay(ctx, 300*time.Millisecond) {
+				continue
+			}
+			snippet := string(body)
+			if len(snippet) > 300 {
+				snippet = snippet[:300]
+			}
+			return zero, fmt.Errorf("github graphql HTTP %d: %s", resp.StatusCode, snippet)
 		}
-		return zero, fmt.Errorf("github graphql errors: %s", strings.Join(msgs, "; "))
+
+		var parsed graphQLResponse[T]
+		if err := json.Unmarshal(body, &parsed); err != nil {
+			return zero, fmt.Errorf("unmarshal graphql response: %w", err)
+		}
+		if len(parsed.Errors) > 0 {
+			msgs := make([]string, len(parsed.Errors))
+			for i, e := range parsed.Errors {
+				msgs[i] = e.Message
+			}
+			return zero, fmt.Errorf("github graphql errors: %s", strings.Join(msgs, "; "))
+		}
+
+		return parsed.Data, nil
 	}
 
-	return parsed.Data, nil
+	return zero, errors.New("execute graphql request: retries exhausted")
+}
+
+func isRetryableStatus(status int) bool {
+	return status == http.StatusTooManyRequests ||
+		status == http.StatusBadGateway ||
+		status == http.StatusServiceUnavailable ||
+		status == http.StatusGatewayTimeout
+}
+
+func waitRetryDelay(ctx context.Context, delay time.Duration) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
 }
 
 type graphQLPageInfo struct {

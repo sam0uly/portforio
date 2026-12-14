@@ -187,15 +187,20 @@ func TestStaticHandler(t *testing.T) {
 
 func TestGitHubStatsService(t *testing.T) {
 	var (
-		overviewCalls atomic.Int32
-		failMode      atomic.Bool
-		commitsCount  atomic.Int32
+		overviewCalls    atomic.Int32
+		failMode         atomic.Bool
+		transient502Once atomic.Bool
+		commitsCount     atomic.Int32
 	)
 	commitsCount.Store(42)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if failMode.Load() {
 			http.Error(w, "upstream outage", http.StatusBadGateway)
+			return
+		}
+		if transient502Once.Swap(false) {
+			http.Error(w, "transient bad gateway", http.StatusBadGateway)
 			return
 		}
 
@@ -404,6 +409,86 @@ func TestGitHubStatsService(t *testing.T) {
 		noTokenSvc.ServeHTTP(rec, req)
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Fatalf("status = %d, want 503", rec.Code)
+		}
+	})
+
+	t.Run("stale cache serves immediately while background refresh runs", func(t *testing.T) {
+		failMode.Store(false)
+		commitsCount.Store(10)
+		swrSvc := NewGitHubStatsService(GitHubConfig{
+			Username:        "sam0uly",
+			Token:           "test-token",
+			Endpoint:        srv.URL,
+			CacheTTL:        30 * time.Millisecond,
+			RefreshCooldown: 10 * time.Millisecond,
+		})
+
+		firstReq := httptest.NewRequest(http.MethodGet, "/api/github-stats", nil)
+		firstRec := httptest.NewRecorder()
+		swrSvc.ServeHTTP(firstRec, firstReq)
+		if firstRec.Code != http.StatusOK || firstRec.Header().Get("X-Cache") != "MISS" {
+			t.Fatalf("first status=%d X-Cache=%q, want 200 MISS", firstRec.Code, firstRec.Header().Get("X-Cache"))
+		}
+
+		time.Sleep(45 * time.Millisecond)
+		commitsCount.Store(25)
+
+		staleReq := httptest.NewRequest(http.MethodGet, "/api/github-stats", nil)
+		staleRec := httptest.NewRecorder()
+		swrSvc.ServeHTTP(staleRec, staleReq)
+		if staleRec.Code != http.StatusOK || staleRec.Header().Get("X-Cache") != "STALE" {
+			t.Fatalf("stale status=%d X-Cache=%q, want 200 STALE", staleRec.Code, staleRec.Header().Get("X-Cache"))
+		}
+		var staleDecoded Stats
+		if err := json.Unmarshal(staleRec.Body.Bytes(), &staleDecoded); err != nil {
+			t.Fatalf("unmarshal stale: %v", err)
+		}
+		if staleDecoded.Commits != 18 {
+			t.Fatalf("stale commits = %d, want 18", staleDecoded.Commits)
+		}
+
+		deadline := time.Now().Add(2 * time.Second)
+		for {
+			checkReq := httptest.NewRequest(http.MethodGet, "/api/github-stats", nil)
+			checkRec := httptest.NewRecorder()
+			swrSvc.ServeHTTP(checkRec, checkReq)
+			var freshDecoded Stats
+			if err := json.Unmarshal(checkRec.Body.Bytes(), &freshDecoded); err == nil && freshDecoded.Commits == 33 {
+				if checkRec.Header().Get("X-Cache") != "HIT" {
+					t.Fatalf("refreshed X-Cache = %q, want HIT", checkRec.Header().Get("X-Cache"))
+				}
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("background SWR refresh did not update cached commits to 33 in time")
+			}
+			time.Sleep(15 * time.Millisecond)
+		}
+	})
+
+	t.Run("transient 502 recovers on retry", func(t *testing.T) {
+		failMode.Store(false)
+		commitsCount.Store(77)
+		transient502Once.Store(true)
+
+		retrySvc := NewGitHubStatsService(GitHubConfig{
+			Username: "sam0uly",
+			Token:    "test-token",
+			Endpoint: srv.URL,
+			CacheTTL: time.Minute,
+		})
+		req := httptest.NewRequest(http.MethodGet, "/api/github-stats", nil)
+		rec := httptest.NewRecorder()
+		retrySvc.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 after retry", rec.Code)
+		}
+		var decoded Stats
+		if err := json.Unmarshal(rec.Body.Bytes(), &decoded); err != nil {
+			t.Fatalf("unmarshal retry: %v", err)
+		}
+		if decoded.Commits != 85 {
+			t.Fatalf("commits = %d, want 85", decoded.Commits)
 		}
 	})
 }

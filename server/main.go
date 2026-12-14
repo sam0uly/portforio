@@ -42,7 +42,7 @@ func main() {
 	})
 
 	go func() {
-		warmCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+		warmCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
 		ghService.Warm(warmCtx)
 	}()
@@ -61,7 +61,7 @@ func main() {
 		Addr:              ":" + port,
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
-		WriteTimeout:      15 * time.Second,
+		WriteTimeout:      25 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 
