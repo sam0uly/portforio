@@ -16,16 +16,19 @@ module Features.GithubGraph exposing
     )
 
 import Data.Theme as Theme exposing (Theme(..))
+import Dict exposing (Dict)
 import Effects.TocWingMorph as TocWingMorph
 import Html exposing (Html, a, button, div, nav, span, text)
 import Html.Attributes as Attr
 import Html.Events as Events
 import Http
 import Json.Decode as Decode
+import Process
 import Svg exposing (Svg, defs, g, path, pattern, rect, svg, text_)
 import Svg.Attributes as SvgAttr
 import Svg.Events as SvgEvents
 import Svg.Lazy as SvgLazy
+import Task
 
 
 type PrFilter
@@ -73,8 +76,23 @@ type alias HoveredCell =
     }
 
 
+type LoadState
+    = Loading
+    | Loaded
+    | Failed
+
+
+type alias FetchResult =
+    { stats : Stats
+    , isStale : Bool
+    }
+
+
 type alias Model =
     { stats : Stats
+    , loadState : LoadState
+    , retryCount : Int
+    , refreshRequested : Bool
     , hovered : Maybe HoveredCell
     , lastHovered : Maybe HoveredCell
     , hoverLevel : Maybe Int
@@ -84,7 +102,9 @@ type alias Model =
 
 
 type Msg
-    = GotStats (Result Http.Error Stats)
+    = GotStats Bool (Result Http.Error FetchResult)
+    | RetryFetch
+    | ManualRetry
     | HoverCell Int Int Day
     | LeaveGrid
     | HoverLevel (Maybe Int)
@@ -95,6 +115,9 @@ type Msg
 init : ( Model, Cmd Msg )
 init =
     ( { stats = emptyStats
+      , loadState = Loading
+      , retryCount = 0
+      , refreshRequested = False
       , hovered = Nothing
       , lastHovered = Nothing
       , hoverLevel = Nothing
@@ -107,10 +130,62 @@ init =
 
 fetchStats : Cmd Msg
 fetchStats =
-    Http.get
-        { url = "/api/github-stats"
-        , expect = Http.expectJson GotStats decodeStats
+    fetchStatsWithRefresh False
+
+
+fetchStatsWithRefresh : Bool -> Cmd Msg
+fetchStatsWithRefresh isRefresh =
+    Http.request
+        { method = "GET"
+        , headers = []
+        , url =
+            if isRefresh then
+                "/api/github-stats?refresh=1"
+
+            else
+                "/api/github-stats"
+        , body = Http.emptyBody
+        , expect = Http.expectStringResponse (GotStats isRefresh) parseStatsResponse
+        , timeout = Just 12000
+        , tracker = Nothing
         }
+
+
+hasStaleHeader : Dict String String -> Bool
+hasStaleHeader headers =
+    headers
+        |> Dict.toList
+        |> List.any
+            (\( k, v ) ->
+                String.toLower (String.trim k) == "x-cache" && String.toUpper (String.trim v) == "STALE"
+            )
+
+
+parseStatsResponse : Http.Response String -> Result Http.Error FetchResult
+parseStatsResponse response =
+    case response of
+        Http.BadUrl_ url ->
+            Err (Http.BadUrl url)
+
+        Http.Timeout_ ->
+            Err Http.Timeout
+
+        Http.NetworkError_ ->
+            Err Http.NetworkError
+
+        Http.BadStatus_ metadata _ ->
+            Err (Http.BadStatus metadata.statusCode)
+
+        Http.GoodStatus_ metadata body ->
+            case Decode.decodeString decodeStats body of
+                Ok stats ->
+                    Ok
+                        { stats = stats
+                        , isStale = hasStaleHeader metadata.headers
+                        }
+
+                Err err ->
+                    Err (Http.BadBody (Decode.errorToString err))
 
 
 hasData : Model -> Bool
@@ -118,27 +193,95 @@ hasData model =
     not (List.isEmpty model.stats.weeks)
 
 
-update : Msg -> Model -> Model
+retryDelayMs : Int -> Float
+retryDelayMs attempt =
+    case attempt of
+        0 ->
+            1000
+
+        1 ->
+            2500
+
+        _ ->
+            5000
+
+
+update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case msg of
-        GotStats (Ok rawStats) ->
-            { model | stats = { rawStats | weeks = recomputeLevels rawStats.weeks } }
+        GotStats isRefresh (Ok result) ->
+            let
+                nextStats =
+                    let
+                        rawStats =
+                            result.stats
+                    in
+                    { rawStats | weeks = recomputeLevels rawStats.weeks }
 
-        GotStats (Err _) ->
-            model
+                shouldRefresh =
+                    not isRefresh && result.isStale && not model.refreshRequested
+            in
+            ( { model
+                | stats = nextStats
+                , loadState = Loaded
+                , retryCount = 0
+                , refreshRequested = model.refreshRequested || shouldRefresh
+              }
+            , if shouldRefresh then
+                fetchStatsWithRefresh True
+
+              else
+                Cmd.none
+            )
+
+        GotStats _ (Err _) ->
+            if hasData model then
+                ( model, Cmd.none )
+
+            else if model.retryCount < 3 then
+                ( { model
+                    | loadState = Loading
+                    , retryCount = model.retryCount + 1
+                  }
+                , Process.sleep (retryDelayMs model.retryCount)
+                    |> Task.perform (\_ -> RetryFetch)
+                )
+
+            else
+                ( { model | loadState = Failed }
+                , Cmd.none
+                )
+
+        RetryFetch ->
+            if hasData model then
+                ( model, Cmd.none )
+
+            else
+                ( { model | loadState = Loading }
+                , fetchStatsWithRefresh False
+                )
+
+        ManualRetry ->
+            ( { model
+                | loadState = Loading
+                , retryCount = 0
+                , refreshRequested = False
+              }
+            , fetchStatsWithRefresh False
+            )
 
         HoverCell col row day ->
             let
                 cell =
                     { col = col, row = row, day = day }
             in
-            { model | hovered = Just cell, lastHovered = Just cell }
+            ( { model | hovered = Just cell, lastHovered = Just cell }, Cmd.none )
 
         LeaveGrid ->
-            { model | hovered = Nothing }
+            ( { model | hovered = Nothing }, Cmd.none )
 
         HoverLevel maybeLevel ->
-            { model | hoverLevel = maybeLevel }
+            ( { model | hoverLevel = maybeLevel }, Cmd.none )
 
         TogglePinLevel lvl ->
             let
@@ -149,10 +292,10 @@ update msg model =
                     else
                         Just lvl
             in
-            { model | pinnedLevel = nextLevel }
+            ( { model | pinnedLevel = nextLevel }, Cmd.none )
 
         SetPrFilter filter ->
-            { model | prFilter = filter }
+            ( { model | prFilter = filter }, Cmd.none )
 
 
 emptyStats : Stats
@@ -551,7 +694,12 @@ view config theme model =
             model.stats
     in
     if List.isEmpty stats.weeks then
-        text ""
+        case model.loadState of
+            Failed ->
+                viewFailed config.toMsg
+
+            _ ->
+                viewLoading
 
     else
         let
@@ -582,6 +730,41 @@ view config theme model =
             , div [ Attr.class "flex items-center justify-end font-mono text-[11.5px] text-[var(--page-subtle)]" ]
                 [ viewLegend config.toMsg theme stats model ]
             ]
+
+
+viewLoading : Html msg
+viewLoading =
+    div
+        [ Attr.class "min-w-0 space-y-3.5"
+        , Attr.attribute "aria-busy" "true"
+        , Attr.attribute "aria-label" "Loading GitHub activity"
+        ]
+        [ div [ Attr.class "flex flex-wrap items-center justify-between gap-x-4 gap-y-2" ]
+            [ div [ Attr.class "flex items-center gap-x-5" ]
+                [ span [ Attr.class "h-4 w-20 btn-squircle bg-[var(--code-bg)] motion-safe:animate-pulse" ] []
+                , span [ Attr.class "h-4 w-14 btn-squircle bg-[var(--code-bg)] motion-safe:animate-pulse" ] []
+                , span [ Attr.class "h-4 w-16 btn-squircle bg-[var(--code-bg)] motion-safe:animate-pulse" ] []
+                ]
+            , span [ Attr.class "h-[26px] w-[88px] btn-squircle bg-[var(--code-bg)] motion-safe:animate-pulse" ] []
+            ]
+        , div [ Attr.class "w-full h-[126px] box-squircle bg-[var(--code-bg)] motion-safe:animate-pulse" ] []
+        , div [ Attr.class "flex items-center justify-end" ]
+            [ span [ Attr.class "h-3.5 w-32 btn-squircle bg-[var(--code-bg)] motion-safe:animate-pulse" ] [] ]
+        ]
+
+
+viewFailed : (Msg -> msg) -> Html msg
+viewFailed toMsg =
+    div [ Attr.class "min-w-0 box-squircle bg-[var(--code-bg)] px-4 py-3 flex items-center justify-between gap-4" ]
+        [ span [ Attr.class "font-mono text-[12px] text-[var(--page-subtle)]" ]
+            [ text "GitHub activity couldn't load." ]
+        , button
+            [ Attr.type_ "button"
+            , Events.onClick (toMsg ManualRetry)
+            , Attr.class ("px-3 py-1.5 btn-squircle bg-[var(--tab-bg)] font-mono text-[11px] font-medium text-[var(--page-fg)] hover:opacity-90 transition-opacity cursor-pointer " ++ focusRing)
+            ]
+            [ text "Retry" ]
+        ]
 
 
 viewStatItem : String -> String -> String -> Html msg

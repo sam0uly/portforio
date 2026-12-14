@@ -713,8 +713,12 @@ update msg model =
             )
 
         GithubGraphMsg subMsg ->
-            ( { model | githubGraph = GithubGraph.update subMsg model.githubGraph }
-            , Cmd.none
+            let
+                ( nextGraph, graphCmd ) =
+                    GithubGraph.update subMsg model.githubGraph
+            in
+            ( { model | githubGraph = nextGraph }
+            , Cmd.map GithubGraphMsg graphCmd
             )
 
         TogglePrWing ->
@@ -1918,25 +1922,21 @@ prBtnDitherState prWing =
 
 viewGithub : Theme -> Bool -> Float -> GithubGraph.Model -> Html Msg
 viewGithub theme prBtnDisplayOpen prBtnCoverage graphModel =
-    if not (GithubGraph.hasData graphModel) then
-        text ""
-
-    else
-        section
-            [ Attr.id "github"
-            , Attr.attribute "aria-labelledby" "github-heading"
-            , Attr.class "scroll-mt-8 mt-12 sm:mt-16 flex flex-col gap-y-3 sm:grid sm:grid-cols-[2.75rem_1fr] sm:gap-x-6 sm:items-start"
-            ]
-            [ viewVerticalHeading "github-heading" "GitHub"
-            , GithubGraph.view
-                { toMsg = GithubGraphMsg
-                , onTogglePrWing = TogglePrWing
-                , prWingOpen = prBtnDisplayOpen
-                , prBtnCoverage = prBtnCoverage
-                }
-                theme
-                graphModel
-            ]
+    section
+        [ Attr.id "github"
+        , Attr.attribute "aria-labelledby" "github-heading"
+        , Attr.class "scroll-mt-8 mt-12 sm:mt-16 flex flex-col gap-y-3 sm:grid sm:grid-cols-[2.75rem_1fr] sm:gap-x-6 sm:items-start"
+        ]
+        [ viewVerticalHeading "github-heading" "GitHub"
+        , GithubGraph.view
+            { toMsg = GithubGraphMsg
+            , onTogglePrWing = TogglePrWing
+            , prWingOpen = prBtnDisplayOpen
+            , prBtnCoverage = prBtnCoverage
+            }
+            theme
+            graphModel
+        ]
 
 
 
