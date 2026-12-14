@@ -2008,7 +2008,7 @@ viewContact copyState copyTarget =
                         [ text
                             (case emailCopyState of
                                 CopySucceeded ->
-                                    "Copied"
+                                    "Done"
 
                                 CopyFailed ->
                                     "Unavailable"
