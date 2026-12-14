@@ -119,12 +119,18 @@
     />
     <link rel="preload" as="image" href="/images/sam0-avatar.png" />
 
+    <script>
+      document.documentElement.classList.add("js");
+    </script>
     <style>
       html,
       body {
         margin: 0;
         background-color: #050505;
         color: #f4f4f6;
+      }
+      .js .ssr-shell {
+        display: none;
       }
       .ssr-shell {
         max-width: 50rem;
