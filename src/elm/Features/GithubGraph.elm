@@ -108,7 +108,7 @@ init =
 fetchStats : Cmd Msg
 fetchStats =
     Http.get
-        { url = "/github-stats.json"
+        { url = "/api/github-stats"
         , expect = Http.expectJson GotStats decodeStats
         }
 

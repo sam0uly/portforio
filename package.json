@@ -5,13 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "serve": "go run ./server",
     "build": "vite build && node scripts/generateOgImages.mjs",
     "generate:og": "node scripts/generateOgImages.mjs",
-    "refresh:github": "node scripts/fetchGithubStats.mjs",
     "preview": "vite preview",
     "check:elm": "elm make src/elm/Main.elm --optimize --output=/dev/null",
     "check:ts": "tsc --noEmit",
-    "check": "bun run check:elm && bun run check:ts"
+    "check:go": "go vet ./... && go test -race ./...",
+    "check": "bun run check:elm && bun run check:ts && bun run check:go"
   },
   "devDependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
