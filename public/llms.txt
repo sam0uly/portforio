@@ -1,6 +1,6 @@
 # Alaa El-Samouly (Samouly)
 
-> Official portfolio and technical blog of Alaa El-Samouly (also known as Samouly, sam0uly, Dev Alaa, Dev Samouly, and Software Engineer Samouly), an Egyptian software engineer at Charm specializing in Go terminal user interfaces (TUIs), developer CLI tooling, NixOS/Linux desktop systems, and modern web engineering.
+> Official portfolio and technical blog of Alaa El-Samouly (also known as Samouly, sam0uly, Dev Alaa, Dev Samouly, and Software Engineer Samouly), an Egyptian software engineer at Charm specializing in Go terminal user interfaces (TUIs), developer CLI tooling, NixOS/Linux desktop systems, and web engineering.
 
 ## Identity
 

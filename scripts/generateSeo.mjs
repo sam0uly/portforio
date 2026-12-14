@@ -1,10 +1,10 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 
-const SITE = 'https://samouly.dev';
+const SITE = "https://samouly.dev";
 const ROOT = process.cwd();
-const BLOG_DIR = resolve(ROOT, 'content/blog');
-const PUBLIC_DIR = resolve(ROOT, 'public');
+const BLOG_DIR = resolve(ROOT, "content/blog");
+const PUBLIC_DIR = resolve(ROOT, "public");
 
 function parseFrontmatter(raw) {
   const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
@@ -16,25 +16,27 @@ function parseFrontmatter(raw) {
   for (const line of lines) {
     if (!line.trim()) continue;
     const listMatch = line.match(/^\s+-\s+(.*)$/);
-    if (listMatch && key && mode === 'list') {
-      meta[key].push(listMatch[1].trim().replace(/^['"]|['"]$/g, ''));
+    if (listMatch && key && mode === "list") {
+      meta[key].push(listMatch[1].trim().replace(/^['"]|['"]$/g, ""));
       continue;
     }
     const contMatch = line.match(/^\s+(.+)$/);
-    if (contMatch && key && mode === 'scalar') {
-      meta[key] = meta[key] ? `${meta[key]} ${contMatch[1].trim()}` : contMatch[1].trim();
+    if (contMatch && key && mode === "scalar") {
+      meta[key] = meta[key]
+        ? `${meta[key]} ${contMatch[1].trim()}`
+        : contMatch[1].trim();
       continue;
     }
     const kv = line.match(/^([a-zA-Z0-9_-]+):\s*(.*)$/);
     if (kv) {
       key = kv[1];
       const val = kv[2].trim();
-      if (val === '') {
-        meta[key] = key === 'tags' ? [] : '';
-        mode = key === 'tags' ? 'list' : 'scalar';
+      if (val === "") {
+        meta[key] = key === "tags" ? [] : "";
+        mode = key === "tags" ? "list" : "scalar";
       } else {
-        meta[key] = val.replace(/^['"]|['"]$/g, '');
-        mode = 'scalar';
+        meta[key] = val.replace(/^['"]|['"]$/g, "");
+        mode = "scalar";
       }
     }
   }
@@ -43,30 +45,37 @@ function parseFrontmatter(raw) {
 
 function cleanMdcForLlms(markdown) {
   return markdown
-    .replace(/^::card-group\s*$/gm, '')
-    .replace(/^::card\{title="([^"]+)"\}\s*$/gm, '#### $1')
-    .replace(/^::card\s*$/gm, '')
-    .replace(/^::callout\{type="([^"]+)"\}\s*$/gm, (_, t) => `> **${t.toUpperCase()}**:`)
-    .replace(/^::callout\s*$/gm, '> **NOTE**:')
-    .replace(/^::\s*$/gm, '')
-    .replace(/^>\s*\[!(fyi|warn)\]\s*(.*)$/gim, (_, t, title) =>
-      title.trim() ? `> **${t.toUpperCase()} — ${title.trim()}**:` : `> **${t.toUpperCase()}**:`
+    .replace(/^::card-group\s*$/gm, "")
+    .replace(/^::card\{title="([^"]+)"\}\s*$/gm, "#### $1")
+    .replace(/^::card\s*$/gm, "")
+    .replace(
+      /^::callout\{type="([^"]+)"\}\s*$/gm,
+      (_, t) => `> **${t.toUpperCase()}**:`,
     )
-    .replace(/\n{3,}/g, '\n\n')
+    .replace(/^::callout\s*$/gm, "> **NOTE**:")
+    .replace(/^::\s*$/gm, "")
+    .replace(/^>\s*\[!(fyi|warn)\]\s*(.*)$/gim, (_, t, title) =>
+      title.trim()
+        ? `> **${t.toUpperCase()} — ${title.trim()}**:`
+        : `> **${t.toUpperCase()}**:`,
+    )
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
 export function loadRawBlogPosts(blogDir = BLOG_DIR) {
-  const files = readdirSync(blogDir).filter((f) => f.endsWith('.md')).sort();
+  const files = readdirSync(blogDir)
+    .filter((f) => f.endsWith(".md"))
+    .sort();
   const posts = files.map((file) => {
-    const slug = file.replace(/\.md$/, '');
-    const raw = readFileSync(join(blogDir, file), 'utf8');
+    const slug = file.replace(/\.md$/, "");
+    const raw = readFileSync(join(blogDir, file), "utf8");
     const { meta, body } = parseFrontmatter(raw);
     return {
       slug,
       title: meta.title || slug,
-      description: meta.description || '',
-      date: String(meta.date || '2026-01-01'),
+      description: meta.description || "",
+      date: String(meta.date || "2026-01-01"),
       tags: Array.isArray(meta.tags) ? meta.tags : [],
       body,
     };
@@ -75,22 +84,25 @@ export function loadRawBlogPosts(blogDir = BLOG_DIR) {
   return posts;
 }
 
-export function loadRawTwigDocs(docsDir = resolve(ROOT, 'content/twig/docs')) {
+export function loadRawTwigDocs(docsDir = resolve(ROOT, "content/twig/docs")) {
   if (!existsSync(docsDir)) return [];
-  const files = readdirSync(docsDir).filter((f) => f.endsWith('.md')).sort();
+  const files = readdirSync(docsDir)
+    .filter((f) => f.endsWith(".md"))
+    .sort();
   const docs = files.map((file) => {
-    const raw = readFileSync(join(docsDir, file), 'utf8');
+    const raw = readFileSync(join(docsDir, file), "utf8");
     const { meta, body } = parseFrontmatter(raw);
-    const slug = meta.slug !== undefined ? String(meta.slug) : file.replace(/\.md$/, '');
+    const slug =
+      meta.slug !== undefined ? String(meta.slug) : file.replace(/\.md$/, "");
     const order = Number(meta.order) || 0;
     return {
       file,
       slug,
       order,
-      title: meta.title || slug || file.replace(/\.md$/, ''),
-      section: meta.section || '',
-      lead: meta.lead || '',
-      description: meta.description || '',
+      title: meta.title || slug || file.replace(/\.md$/, ""),
+      section: meta.section || "",
+      lead: meta.lead || "",
+      description: meta.description || "",
       body,
     };
   });
@@ -99,34 +111,59 @@ export function loadRawTwigDocs(docsDir = resolve(ROOT, 'content/twig/docs')) {
 }
 
 export function generateSeoFiles(rootDir = ROOT) {
-  const blogDir = resolve(rootDir, 'content/blog');
-  const twigDocsDir = resolve(rootDir, 'content/twig/docs');
-  const publicDir = resolve(rootDir, 'public');
+  const blogDir = resolve(rootDir, "content/blog");
+  const twigDocsDir = resolve(rootDir, "content/twig/docs");
+  const publicDir = resolve(rootDir, "public");
   const posts = loadRawBlogPosts(blogDir);
   const twigDocs = loadRawTwigDocs(twigDocsDir);
   const todayIso = new Date().toISOString().slice(0, 10);
-  const latestPostDate = posts[0]?.date || '2026-11-22';
+  const latestPostDate = posts[0]?.date || "2026-11-22";
   const latestDate = todayIso > latestPostDate ? todayIso : latestPostDate;
 
   // 1. public/sitemap.xml
   const urls = [
-    { loc: `${SITE}/`, lastmod: latestDate, changefreq: 'weekly', priority: '1.0' },
-    { loc: `${SITE}/blog`, lastmod: latestDate, changefreq: 'weekly', priority: '0.9' },
+    {
+      loc: `${SITE}/`,
+      lastmod: latestDate,
+      changefreq: "weekly",
+      priority: "1.0",
+    },
+    {
+      loc: `${SITE}/blog`,
+      lastmod: latestDate,
+      changefreq: "weekly",
+      priority: "0.9",
+    },
     ...posts.map((p) => ({
       loc: `${SITE}/blog/${p.slug}`,
       lastmod: p.date,
-      changefreq: 'monthly',
-      priority: '0.8',
+      changefreq: "monthly",
+      priority: "0.8",
     })),
-    { loc: `${SITE}/twig`, lastmod: latestDate, changefreq: 'weekly', priority: '0.9' },
-    ...twigDocs.map((d) => ({
-      loc: d.slug === '' ? `${SITE}/twig/docs` : `${SITE}/twig/docs/${d.slug}`,
+    {
+      loc: `${SITE}/twig`,
       lastmod: latestDate,
-      changefreq: 'monthly',
-      priority: d.slug === '' ? '0.8' : '0.7',
+      changefreq: "weekly",
+      priority: "0.9",
+    },
+    ...twigDocs.map((d) => ({
+      loc: d.slug === "" ? `${SITE}/twig/docs` : `${SITE}/twig/docs/${d.slug}`,
+      lastmod: latestDate,
+      changefreq: "monthly",
+      priority: d.slug === "" ? "0.8" : "0.7",
     })),
-    { loc: `${SITE}/llms.txt`, lastmod: latestDate, changefreq: 'monthly', priority: '0.7' },
-    { loc: `${SITE}/llms-full.txt`, lastmod: latestDate, changefreq: 'monthly', priority: '0.7' },
+    {
+      loc: `${SITE}/llms.txt`,
+      lastmod: latestDate,
+      changefreq: "monthly",
+      priority: "0.7",
+    },
+    {
+      loc: `${SITE}/llms-full.txt`,
+      lastmod: latestDate,
+      changefreq: "monthly",
+      priority: "0.7",
+    },
   ];
   const sitemapXml =
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
@@ -139,25 +176,28 @@ export function generateSeoFiles(rootDir = ROOT) {
           `    <lastmod>${u.lastmod}</lastmod>\n` +
           `    <changefreq>${u.changefreq}</changefreq>\n` +
           `    <priority>${u.priority}</priority>\n` +
-          `  </url>`
+          `  </url>`,
       )
-      .join('\n') +
+      .join("\n") +
     `\n</urlset>\n`;
-  writeFileSync(join(publicDir, 'sitemap.xml'), sitemapXml, 'utf8');
+  writeFileSync(join(publicDir, "sitemap.xml"), sitemapXml, "utf8");
 
   // 2. public/llms.txt
   const twigDocsSummaryLinks = [
     `- [twig](${SITE}/twig): A live terminal diff viewer for working trees bigger than your screen.`,
     ...twigDocs.map((d) => {
-      const url = d.slug === '' ? `${SITE}/twig/docs` : `${SITE}/twig/docs/${d.slug}`;
+      const url =
+        d.slug === "" ? `${SITE}/twig/docs` : `${SITE}/twig/docs/${d.slug}`;
       const summary = d.lead || d.description;
-      return summary ? `- [${d.title}](${url}): ${summary}` : `- [${d.title}](${url})`;
+      return summary
+        ? `- [${d.title}](${url}): ${summary}`
+        : `- [${d.title}](${url})`;
     }),
-  ].join('\n');
+  ].join("\n");
 
   const llmsTxt = `# Alaa El-Samouly (Samouly)
 
-> Official portfolio and technical blog of Alaa El-Samouly (also known as Samouly, sam0uly, Dev Alaa, Dev Samouly, and Software Engineer Samouly), an Egyptian software engineer at Charm specializing in Go terminal user interfaces (TUIs), developer CLI tooling, NixOS/Linux desktop systems, and modern web engineering.
+> Official portfolio and technical blog of Alaa El-Samouly (also known as Samouly, sam0uly, Dev Alaa, Dev Samouly, and Software Engineer Samouly), an Egyptian software engineer at Charm specializing in Go terminal user interfaces (TUIs), developer CLI tooling, NixOS/Linux desktop systems, and web engineering.
 
 ## Identity
 
@@ -180,7 +220,7 @@ export function generateSeoFiles(rootDir = ROOT) {
 
 ## Blog Articles
 
-${posts.map((p) => `- [${p.title}](${SITE}/blog/${p.slug}) (${p.date}): ${p.description}`).join('\n')}
+${posts.map((p) => `- [${p.title}](${SITE}/blog/${p.slug}) (${p.date}): ${p.description}`).join("\n")}
 
 ## Twig Documentation
 
@@ -197,7 +237,7 @@ ${twigDocsSummaryLinks}
 - [Charm](https://charm.land)
 - [Email](mailto:alasamouly@gmail.com)
 `;
-  writeFileSync(join(publicDir, 'llms.txt'), llmsTxt, 'utf8');
+  writeFileSync(join(publicDir, "llms.txt"), llmsTxt, "utf8");
 
   // 3. public/llms-full.txt
   const blogSection = posts
@@ -206,25 +246,26 @@ ${twigDocsSummaryLinks}
         `### ${p.title}\n\n` +
         `- **URL**: ${SITE}/blog/${p.slug}\n` +
         `- **Date**: ${p.date}\n` +
-        `- **Tags**: ${p.tags.join(', ')}\n` +
+        `- **Tags**: ${p.tags.join(", ")}\n` +
         `- **Summary**: ${p.description}\n\n` +
-        `${cleanMdcForLlms(p.body)}`
+        `${cleanMdcForLlms(p.body)}`,
     )
-    .join('\n\n---\n\n');
+    .join("\n\n---\n\n");
 
   const twigDocsSection = twigDocs
     .map((d) => {
-      const url = d.slug === '' ? `${SITE}/twig/docs` : `${SITE}/twig/docs/${d.slug}`;
+      const url =
+        d.slug === "" ? `${SITE}/twig/docs` : `${SITE}/twig/docs/${d.slug}`;
       const summary = d.lead || d.description;
       return (
         `### ${d.title}\n\n` +
         `- **URL**: ${url}\n` +
-        (d.section ? `- **Section**: ${d.section}\n` : '') +
-        (summary ? `- **Summary**: ${summary}\n` : '') +
+        (d.section ? `- **Section**: ${d.section}\n` : "") +
+        (summary ? `- **Summary**: ${summary}\n` : "") +
         `\n${cleanMdcForLlms(d.body)}`
       );
     })
-    .join('\n\n---\n\n');
+    .join("\n\n---\n\n");
 
   const llmsFullTxt = `# Alaa El-Samouly (Samouly) - Complete Profile, Projects & Blog Articles
 
@@ -303,7 +344,7 @@ ${twigDocsSection}
 - **X (Twitter)**: https://x.com/sam0uly
 - **Company**: https://charm.land
 `;
-  writeFileSync(join(publicDir, 'llms-full.txt'), llmsFullTxt, 'utf8');
+  writeFileSync(join(publicDir, "llms-full.txt"), llmsFullTxt, "utf8");
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
