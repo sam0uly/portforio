@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const SITE = 'https://portforio.samouly.fun';
+const SITE = 'https://samouly.dev';
 const ROOT = process.cwd();
 const BLOG_DIR = resolve(ROOT, 'content/blog');
 const PUBLIC_DIR = resolve(ROOT, 'public');

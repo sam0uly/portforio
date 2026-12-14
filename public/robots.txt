@@ -34,6 +34,6 @@ Allow: /
 User-agent: Applebot-Extended
 Allow: /
 
-Sitemap: https://portforio.samouly.fun/sitemap.xml
-# LLMs context: https://portforio.samouly.fun/llms.txt
-# LLMs full context: https://portforio.samouly.fun/llms-full.txt
+Sitemap: https://samouly.dev/sitemap.xml
+# LLMs context: https://samouly.dev/llms.txt
+# LLMs full context: https://samouly.dev/llms-full.txt

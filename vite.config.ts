@@ -219,7 +219,7 @@ function buildRouteHtml(template: string, meta: RouteMeta): string {
 }
 
 function spaFallbackPlugin(): Plugin {
-  const SITE_ORIGIN = 'https://portforio.samouly.fun';
+  const SITE_ORIGIN = 'https://samouly.dev';
   return {
     name: 'vite-plugin-spa-404',
     async closeBundle() {
@@ -352,7 +352,7 @@ function componentsPlugin(): Plugin {
       const indexFile = join(distDir, 'index.html');
       if (!existsSync(indexFile)) return;
       const template = readFileSync(indexFile, 'utf8');
-      const SITE_ORIGIN = 'https://portforio.samouly.fun';
+      const SITE_ORIGIN = 'https://samouly.dev';
       const compOutDir = join(distDir, 'components');
       mkdirSync(compOutDir, { recursive: true });
       writeFileSync(
@@ -457,7 +457,7 @@ function twigDocsPlugin(): Plugin {
       const indexFile = join(distDir, 'index.html');
       if (!existsSync(indexFile)) return;
       const template = readFileSync(indexFile, 'utf8');
-      const SITE_ORIGIN = 'https://portforio.samouly.fun';
+      const SITE_ORIGIN = 'https://samouly.dev';
 
       const twigOutDir = join(distDir, 'twig');
       mkdirSync(twigOutDir, { recursive: true });

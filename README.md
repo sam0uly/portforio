@@ -1,8 +1,8 @@
 # portforio
 
-My second personal site at [portforio.samouly.fun](https://portforio.samouly.fun).
+My second personal site at [samouly.dev](https://samouly.dev).
 
-![Preview of portforio.samouly.fun](public/og-image.png)
+![Preview of samouly.dev](public/og-image.png)
 
 ## Stack
 

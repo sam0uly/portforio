@@ -61,7 +61,7 @@ Alaa El-Samouly (commonly searched as **Samouly**, **sam0uly**, **Alaa**, **Dev 
 
 ### Start Being a Gopher
 
-- **URL**: https://portforio.samouly.fun/blog/getting-started-with-go
+- **URL**: https://samouly.dev/blog/getting-started-with-go
 - **Date**: 2026-03-24
 - **Tags**: golang, programming, backend, CLI/TUI, programming languages
 - **Summary**: A practical, no-BS guide to starting with Go with real commands, real code and zero tutorial hell.
@@ -691,7 +691,7 @@ Not because it's amazing Because it works, but for me its amazing XD.
 
 ### How to Actually Choose a Linux Distro (Without Losing Your Mind)
 
-- **URL**: https://portforio.samouly.fun/blog/choosing-linux-distro
+- **URL**: https://samouly.dev/blog/choosing-linux-distro
 - **Date**: 2026-01-11
 - **Tags**: linux, distros, beginners, productivity
 - **Summary**: Switching from Windows? Distro-hopping for the 10th time? Here is a no-BS guide to picking a Linux distro that actually fits your needs, not what Reddit told you is "the best.
@@ -942,7 +942,7 @@ But that's [a different blog post](/blog/why-nix).
 
 ### Why NixOS and Nix, is it just hype?
 
-- **URL**: https://portforio.samouly.fun/blog/why-nix
+- **URL**: https://samouly.dev/blog/why-nix
 - **Date**: 2026-01-09
 - **Tags**: nixos, nix, linux, dotfiles, productivity
 - **Summary**: Tired of 'it works on my machine'? Discover how Nix and NixOS solve dependency hell with declarative configuration and reproducible builds. Docker meets Infrastructure as Code - but is it revolutionary or just hype?
@@ -1694,7 +1694,7 @@ The best part? With Nix, you can always roll back.
 
 ### welcome to twig
 
-- **URL**: https://portforio.samouly.fun/twig/docs
+- **URL**: https://samouly.dev/twig/docs
 - **Section**: getting started
 - **Summary**: A live diff viewer for working trees bigger than your screen.
 
@@ -1750,7 +1750,7 @@ See [architecture & internals](./11-architecture.md) for engine details and benc
 
 ### installation
 
-- **URL**: https://portforio.samouly.fun/twig/docs/installation
+- **URL**: https://samouly.dev/twig/docs/installation
 - **Section**: getting started
 - **Summary**: One ~11 MB static Go binary, built with CGO_ENABLED=0 and no external runtimes.
 
@@ -1872,7 +1872,7 @@ Unstaged edits open on the first changed file; a clean tree shows the pixel bons
 
 ### cli & commands
 
-- **URL**: https://portforio.samouly.fun/twig/docs/cli-usage
+- **URL**: https://samouly.dev/twig/docs/cli-usage
 - **Section**: getting started
 - **Summary**: Diff a working tree, the index, a commit, or a range, interactively or piped.
 
@@ -1991,7 +1991,7 @@ Next: [keys, views & mouse](./04-navigation-keys.md) or [configuration](./09-con
 
 ### keys, views & mouse
 
-- **URL**: https://portforio.samouly.fun/twig/docs/navigation-keys
+- **URL**: https://samouly.dev/twig/docs/navigation-keys
 - **Section**: daily workflow
 - **Summary**: Full-window diffs by default, vim-shaped navigation, mouse copy, and a quiet-screen bonsai.
 
@@ -2126,7 +2126,7 @@ Nothing here changes your repository or git state; saving a file brings the diff
 
 ### staging & discarding
 
-- **URL**: https://portforio.samouly.fun/twig/docs/staging-discarding
+- **URL**: https://samouly.dev/twig/docs/staging-discarding
 - **Section**: daily workflow
 - **Summary**: Stage or discard a line, a range, a hunk, a file, or a folder without generating a patch.
 
@@ -2244,7 +2244,7 @@ Paths left unmerged by a merge, cherry-pick, or rebase have no two clean sides t
 
 ### review notes
 
-- **URL**: https://portforio.samouly.fun/twig/docs/review-notes
+- **URL**: https://samouly.dev/twig/docs/review-notes
 - **Section**: daily workflow
 - **Summary**: Local, git-ignored annotations anchored to files, hunks, or lines, readable in the TUI and from the shell.
 
@@ -2395,7 +2395,7 @@ Drifted notes are listed with `(drifted)`, not hidden.
 
 ### live watch & follow
 
-- **URL**: https://portforio.samouly.fun/twig/docs/live-watch-follow
+- **URL**: https://samouly.dev/twig/docs/live-watch-follow
 - **Section**: daily workflow
 - **Summary**: Save in your editor and watch the diff settle in about a tenth of a second.
 
@@ -2500,7 +2500,7 @@ With `"follow": true` (the default whenever live watch is enabled), twig tracks 
 
 ### git pager & pipes
 
-- **URL**: https://portforio.samouly.fun/twig/docs/git-pager-pipes
+- **URL**: https://samouly.dev/twig/docs/git-pager-pipes
 - **Section**: pipelines & config
 - **Summary**: Pipe twig into scripts, wire it behind git diff and git show, and pass non-diffs straight through.
 
@@ -2596,7 +2596,7 @@ Rules 2, 4, and 6 keep pipes lossless: `git show HEAD | grep ...` and `git diff 
 
 ### configuration
 
-- **URL**: https://portforio.samouly.fun/twig/docs/configuration
+- **URL**: https://samouly.dev/twig/docs/configuration
 - **Section**: pipelines & config
 - **Summary**: Every option in twig.json, where it is loaded from, and which toggles write back to disk.
 
@@ -2743,7 +2743,7 @@ See [live watch & follow](./07-live-watch-follow.md) for `watch`, `follow`, and 
 
 ### syntax highlighting
 
-- **URL**: https://portforio.samouly.fun/twig/docs/syntax-highlighting
+- **URL**: https://samouly.dev/twig/docs/syntax-highlighting
 - **Section**: under the hood
 - **Summary**: A 64-bit-state incremental line scanner across 69 languages, painted in CharmTone with zero hot-path allocations.
 
@@ -3091,7 +3091,7 @@ Below is a plain-English record of the major syntax-highlighting overhaul — ev
 
 ### architecture & speed
 
-- **URL**: https://portforio.samouly.fun/twig/docs/architecture
+- **URL**: https://samouly.dev/twig/docs/architecture
 - **Section**: under the hood
 - **Summary**: Bounded caches, anchored linear-space Myers, run-length paging, and Fenwick trees keep giant diffs responsive.
 
@@ -3231,7 +3231,7 @@ A 100,000-line addition retains **3.09 MB** for **2.69 MB** of source text, and 
 
 ### development & testing
 
-- **URL**: https://portforio.samouly.fun/twig/docs/development
+- **URL**: https://samouly.dev/twig/docs/development
 - **Section**: under the hood
 - **Summary**: Repository map, Taskfile targets, three-layer diff verification, CI size guards, and how to extend twig.
 
@@ -3344,8 +3344,8 @@ Twig is released under the **Apache License, Version 2.0**. See `LICENSE` in the
 ## Contact & Verification
 
 - **Email**: alasamouly@gmail.com (typically replies within 24 hours)
-- **Portfolio**: https://portforio.samouly.fun/
-- **Blog**: https://portforio.samouly.fun/blog
+- **Portfolio**: https://samouly.dev/
+- **Blog**: https://samouly.dev/blog
 - **Main Site**: https://samouly.fun/
 - **GitHub**: https://github.com/sam0uly
 - **X (Twitter)**: https://x.com/sam0uly

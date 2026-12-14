@@ -159,7 +159,7 @@ type Msg
 
 siteOrigin : String
 siteOrigin =
-    "https://portforio.samouly.fun"
+    "https://samouly.dev"
 
 
 emailAddress : String
@@ -303,7 +303,7 @@ metaForRoute route blogModel componentsModel twigModel =
 
         NotFound _ ->
             { title = "404 Not Found | Samouly"
-            , description = "Requested route was not found on portforio.samouly.fun."
+            , description = "Requested route was not found on samouly.dev."
             , canonical = canonical
             , ogType = "website"
             , ogImage = siteOrigin ++ "/og-image.jpg"

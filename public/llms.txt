@@ -23,31 +23,31 @@
 
 ## Blog Articles
 
-- [Start Being a Gopher](https://portforio.samouly.fun/blog/getting-started-with-go) (2026-03-24): A practical, no-BS guide to starting with Go with real commands, real code and zero tutorial hell.
-- [How to Actually Choose a Linux Distro (Without Losing Your Mind)](https://portforio.samouly.fun/blog/choosing-linux-distro) (2026-01-11): Switching from Windows? Distro-hopping for the 10th time? Here is a no-BS guide to picking a Linux distro that actually fits your needs, not what Reddit told you is "the best.
-- [Why NixOS and Nix, is it just hype?](https://portforio.samouly.fun/blog/why-nix) (2026-01-09): Tired of 'it works on my machine'? Discover how Nix and NixOS solve dependency hell with declarative configuration and reproducible builds. Docker meets Infrastructure as Code - but is it revolutionary or just hype?
+- [Start Being a Gopher](https://samouly.dev/blog/getting-started-with-go) (2026-03-24): A practical, no-BS guide to starting with Go with real commands, real code and zero tutorial hell.
+- [How to Actually Choose a Linux Distro (Without Losing Your Mind)](https://samouly.dev/blog/choosing-linux-distro) (2026-01-11): Switching from Windows? Distro-hopping for the 10th time? Here is a no-BS guide to picking a Linux distro that actually fits your needs, not what Reddit told you is "the best.
+- [Why NixOS and Nix, is it just hype?](https://samouly.dev/blog/why-nix) (2026-01-09): Tired of 'it works on my machine'? Discover how Nix and NixOS solve dependency hell with declarative configuration and reproducible builds. Docker meets Infrastructure as Code - but is it revolutionary or just hype?
 
 ## Twig Documentation
 
-- [twig](https://portforio.samouly.fun/twig): A live terminal diff viewer for working trees bigger than your screen.
-- [welcome to twig](https://portforio.samouly.fun/twig/docs): A live diff viewer for working trees bigger than your screen.
-- [installation](https://portforio.samouly.fun/twig/docs/installation): One ~11 MB static Go binary, built with CGO_ENABLED=0 and no external runtimes.
-- [cli & commands](https://portforio.samouly.fun/twig/docs/cli-usage): Diff a working tree, the index, a commit, or a range, interactively or piped.
-- [keys, views & mouse](https://portforio.samouly.fun/twig/docs/navigation-keys): Full-window diffs by default, vim-shaped navigation, mouse copy, and a quiet-screen bonsai.
-- [staging & discarding](https://portforio.samouly.fun/twig/docs/staging-discarding): Stage or discard a line, a range, a hunk, a file, or a folder without generating a patch.
-- [review notes](https://portforio.samouly.fun/twig/docs/review-notes): Local, git-ignored annotations anchored to files, hunks, or lines, readable in the TUI and from the shell.
-- [live watch & follow](https://portforio.samouly.fun/twig/docs/live-watch-follow): Save in your editor and watch the diff settle in about a tenth of a second.
-- [git pager & pipes](https://portforio.samouly.fun/twig/docs/git-pager-pipes): Pipe twig into scripts, wire it behind git diff and git show, and pass non-diffs straight through.
-- [configuration](https://portforio.samouly.fun/twig/docs/configuration): Every option in twig.json, where it is loaded from, and which toggles write back to disk.
-- [syntax highlighting](https://portforio.samouly.fun/twig/docs/syntax-highlighting): A 64-bit-state incremental line scanner across 69 languages, painted in CharmTone with zero hot-path allocations.
-- [architecture & speed](https://portforio.samouly.fun/twig/docs/architecture): Bounded caches, anchored linear-space Myers, run-length paging, and Fenwick trees keep giant diffs responsive.
-- [development & testing](https://portforio.samouly.fun/twig/docs/development): Repository map, Taskfile targets, three-layer diff verification, CI size guards, and how to extend twig.
+- [twig](https://samouly.dev/twig): A live terminal diff viewer for working trees bigger than your screen.
+- [welcome to twig](https://samouly.dev/twig/docs): A live diff viewer for working trees bigger than your screen.
+- [installation](https://samouly.dev/twig/docs/installation): One ~11 MB static Go binary, built with CGO_ENABLED=0 and no external runtimes.
+- [cli & commands](https://samouly.dev/twig/docs/cli-usage): Diff a working tree, the index, a commit, or a range, interactively or piped.
+- [keys, views & mouse](https://samouly.dev/twig/docs/navigation-keys): Full-window diffs by default, vim-shaped navigation, mouse copy, and a quiet-screen bonsai.
+- [staging & discarding](https://samouly.dev/twig/docs/staging-discarding): Stage or discard a line, a range, a hunk, a file, or a folder without generating a patch.
+- [review notes](https://samouly.dev/twig/docs/review-notes): Local, git-ignored annotations anchored to files, hunks, or lines, readable in the TUI and from the shell.
+- [live watch & follow](https://samouly.dev/twig/docs/live-watch-follow): Save in your editor and watch the diff settle in about a tenth of a second.
+- [git pager & pipes](https://samouly.dev/twig/docs/git-pager-pipes): Pipe twig into scripts, wire it behind git diff and git show, and pass non-diffs straight through.
+- [configuration](https://samouly.dev/twig/docs/configuration): Every option in twig.json, where it is loaded from, and which toggles write back to disk.
+- [syntax highlighting](https://samouly.dev/twig/docs/syntax-highlighting): A 64-bit-state incremental line scanner across 69 languages, painted in CharmTone with zero hot-path allocations.
+- [architecture & speed](https://samouly.dev/twig/docs/architecture): Bounded caches, anchored linear-space Myers, run-length paging, and Fenwick trees keep giant diffs responsive.
+- [development & testing](https://samouly.dev/twig/docs/development): Repository map, Taskfile targets, three-layer diff verification, CI size guards, and how to extend twig.
 
 ## Links & Contact
 
-- [Portfolio](https://portforio.samouly.fun/)
-- [Blog](https://portforio.samouly.fun/blog)
-- [Full AI Context (includes complete blog articles)](https://portforio.samouly.fun/llms-full.txt)
+- [Portfolio](https://samouly.dev/)
+- [Blog](https://samouly.dev/blog)
+- [Full AI Context (includes complete blog articles)](https://samouly.dev/llms-full.txt)
 - [Main Site](https://samouly.fun/)
 - [GitHub](https://github.com/sam0uly)
 - [X (Twitter)](https://x.com/sam0uly)
