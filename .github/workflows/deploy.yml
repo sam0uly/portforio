@@ -1,78 +1,26 @@
-name: Deploy to GitHub Pages
+name: Deploy to Fly.io
 
 on:
   push:
     branches: [main]
-  schedule:
-    - cron: '0 */6 * * *'
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
 concurrency:
-  group: pages
+  group: fly-deploy
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build
+  deploy:
+    name: Deploy
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Setup flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
 
-      - name: Cache Elm packages
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.elm
-            elm-stuff
-          key: elm-${{ runner.os }}-${{ hashFiles('elm.json') }}
-          restore-keys: |
-            elm-${{ runner.os }}-
-
-      - name: Install Elm
-        run: |
-          npm install -g elm@0.19.3-0
-          elm --version
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Typecheck Elm and TypeScript
-        run: bun run check
-
-      - name: Refresh GitHub stats
+      - name: Deploy to Fly.io
+        run: flyctl deploy --remote-only --ha=false
         env:
-          GH_TOKEN: ${{ secrets.GH_STATS_TOKEN || github.token }}
-          HAS_STATS_TOKEN: ${{ secrets.GH_STATS_TOKEN != '' }}
-        run: node scripts/fetchGithubStats.mjs || true
-
-      - name: Build site
-        run: bun run build
-
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-
-  deploy:
-    name: Deploy
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

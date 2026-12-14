@@ -1,0 +1,10 @@
+.git
+.github
+.crush
+node_modules
+dist
+elm-stuff
+.env
+.env.*
+.DS_Store
+*.log
