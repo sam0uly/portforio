@@ -2,7 +2,10 @@
 <html lang="en" class="dark" style="color-scheme: dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
     <meta name="theme-color" content="#050505" />
 
     <title>Alaa El-Samouly (Samouly) | Software Engineer at Charm</title>
@@ -28,26 +31,44 @@
 
     <link rel="canonical" href="https://samouly.dev/" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
-    <link rel="icon" type="image/png" sizes="256x256" href="/images/sam0-avatar.png" />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="256x256"
+      href="/images/sam0-avatar.png"
+    />
     <link rel="apple-touch-icon" href="/images/sam0-avatar.png" />
     <link rel="me" href="https://github.com/sam0uly" />
     <link rel="me" href="https://x.com/sam0uly" />
     <link rel="me" href="https://charm.land" />
     <link rel="me" href="https://samouly.fun/" />
-    <link rel="alternate" type="text/plain" title="LLMs Summary" href="/llms.txt" />
-    <link rel="alternate" type="text/plain" title="LLMs Full Context" href="/llms-full.txt" />
+    <link
+      rel="alternate"
+      type="text/plain"
+      title="LLMs Summary"
+      href="/llms.txt"
+    />
+    <link
+      rel="alternate"
+      type="text/plain"
+      title="LLMs Full Context"
+      href="/llms-full.txt"
+    />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Samouly" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:url" content="https://samouly.dev/" />
-    <meta property="og:title" content="Alaa El-Samouly (Samouly) | Software Engineer at Charm" />
+    <meta property="og:title" content="Alaa El-Samouly (Samouly)" />
     <meta
       property="og:description"
       content="Egyptian software engineer at Charm building Go terminal interfaces, CLI tools, NixOS configurations, and web applications with Nuxt, Vue, and Elm."
     />
     <meta property="og:image" content="https://samouly.dev/og-image.jpg" />
-    <meta property="og:image:secure_url" content="https://samouly.dev/og-image.jpg" />
+    <meta
+      property="og:image:secure_url"
+      content="https://samouly.dev/og-image.jpg"
+    />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -61,10 +82,13 @@
     <meta name="twitter:url" content="https://samouly.dev/" />
     <meta name="twitter:site" content="@sam0uly" />
     <meta name="twitter:creator" content="@sam0uly" />
-    <meta name="twitter:title" content="Alaa El-Samouly (Samouly) | Software Engineer at Charm" />
+    <meta
+      name="twitter:title"
+      content="Alaa El-Samouly (Samouly) | Software Engineer at Charm"
+    />
     <meta
       name="twitter:description"
-      content="Software engineer at Charm crafting Go terminal UIs, developer CLI tools, NixOS setups, and modern web applications."
+      content="Software engineer at Charm crafting Go terminal UIs, developer CLI tools, NixOS setups, and web applications."
     />
     <meta name="twitter:image" content="https://samouly.dev/og-image.jpg" />
     <meta
@@ -100,6 +124,22 @@
       body {
         margin: 0;
         background-color: #050505;
+        color: #f4f4f6;
+      }
+      .ssr-shell {
+        max-width: 50rem;
+        margin: 3.5rem auto 0;
+        padding: 1.75rem 2.5rem 3rem;
+        font-family: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+        font-size: 0.9375rem;
+        line-height: 1.62;
+        color: #a1a1ad;
+      }
+      .ssr-shell h1,
+      .ssr-shell h2 {
+        color: #f4f4f6;
+      }
+      .ssr-shell a {
         color: #f4f4f6;
       }
     </style>
@@ -310,52 +350,53 @@
   </head>
   <body class="bg-[var(--page-bg)] text-[var(--page-fg)] antialiased">
     <div id="app">
-      <main
-        style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;"
-      >
+      <main class="ssr-shell">
         <section id="about">
           <h1>Alaa El-Samouly (Samouly)</h1>
           <p>
-            Software engineer at <a href="https://charm.land">Charm</a>, based in Egypt. Known online
-            as Samouly, sam0uly, Dev Alaa, and Dev Samouly. Builds terminal interfaces and CLI tooling
-            in Go, alongside web applications in Nuxt, Vue, and Elm. Outside work: tennis, freediving
-            to 35 m, bird hunting, and riding a Lifan KPV150.
+            Software engineer at <a href="https://charm.land">Charm</a>, based
+            in Egypt. Known online as Samouly, sam0uly, Dev Alaa, and Dev
+            Samouly. Builds terminal interfaces and CLI tooling in Go, alongside
+            web applications in Nuxt, Vue, and Elm. Outside work: tennis,
+            freediving to 35 m, bird hunting, and riding a Lifan KPV150.
           </p>
         </section>
         <section id="work">
           <h2>Work</h2>
           <ul>
             <li>
-              <a href="https://github.com/sam0uly/twig">Twig</a>: Live diff viewer for working trees
-              bigger than your screen (Go).
+              <a href="https://github.com/sam0uly/twig">Twig</a>: Live diff
+              viewer for working trees bigger than your screen (Go).
             </li>
             <li>
-              <a href="https://github.com/sam0uly/mural">mural</a>: Terminal wallpaper manager with a
-              pure Go Wayland daemon (Go, TUI).
+              <a href="https://github.com/sam0uly/mural">mural</a>: Terminal
+              wallpaper manager with a pure Go Wayland daemon (Go, TUI).
             </li>
             <li>
-              <a href="https://spincli.pages.dev">Spin</a>: Language-agnostic project template CLI
-              (Go).
+              <a href="https://spincli.pages.dev">Spin</a>: Language-agnostic
+              project template CLI (Go).
             </li>
             <li>
-              <a href="https://github.com/sam0uly/bubbleMonitor">bubbleMonitor</a>: Terminal system
-              monitor built with Bubble Tea (Go, TUI).
+              <a href="https://github.com/sam0uly/bubbleMonitor"
+                >bubbleMonitor</a
+              >: Terminal system monitor built with Bubble Tea (Go, TUI).
             </li>
             <li>
-              <a href="https://github.com/sam0uly/mditor">Mditor</a>: Terminal markdown editor on
-              Charm libraries (Go, Charm).
+              <a href="https://github.com/sam0uly/mditor">Mditor</a>: Terminal
+              markdown editor on Charm libraries (Go, Charm).
             </li>
             <li>
-              <a href="https://github.com/Lunaris-Project/HyprLuna">HyprLuna</a>: Arch Linux desktop
-              shell for Hyprland and Ags.
+              <a href="https://github.com/Lunaris-Project/HyprLuna">HyprLuna</a
+              >: Arch Linux desktop shell for Hyprland and Ags.
             </li>
             <li>
-              <a href="https://github.com/sam0uly/samouly-flake">Samouly Flake</a>: Declarative NixOS
-              setup for Hyprland and Niri.
+              <a href="https://github.com/sam0uly/samouly-flake"
+                >Samouly Flake</a
+              >: Declarative NixOS setup for Hyprland and Niri.
             </li>
             <li>
-              <a href="https://github.com/sam0uly/SamoulyVim">SamoulyVim</a>: Personal Neovim
-              configuration written in Lua.
+              <a href="https://github.com/sam0uly/SamoulyVim">SamoulyVim</a>:
+              Personal Neovim configuration written in Lua.
             </li>
           </ul>
         </section>
@@ -363,28 +404,34 @@
           <h2>Writing</h2>
           <ul>
             <li>
-              <a href="/blog/getting-started-with-go">Start Being a Gopher</a> (2026-03-24): A
-              simple, practical guide to installing Go and writing your first real program.
+              <a href="/blog/getting-started-with-go">Start Being a Gopher</a>
+              (2026-03-24): A simple, practical guide to installing Go and
+              writing your first real program.
             </li>
             <li>
-              <a href="/blog/choosing-linux-distro">How to Actually Choose a Linux Distro</a>
-              (2026-01-11): A practical guide to picking a Linux distro that fits your needs.
+              <a href="/blog/choosing-linux-distro"
+                >How to Actually Choose a Linux Distro</a
+              >
+              (2026-01-11): A practical guide to picking a Linux distro that
+              fits your needs.
             </li>
             <li>
-              <a href="/blog/why-nix">Why NixOS and Nix, is it just hype?</a> (2026-01-09): How
-              Nix and NixOS solve dependency hell with declarative configuration and reproducible
-              builds.
+              <a href="/blog/why-nix">Why NixOS and Nix, is it just hype?</a>
+              (2026-01-09): How Nix and NixOS solve dependency hell with
+              declarative configuration and reproducible builds.
             </li>
           </ul>
         </section>
         <section id="contact">
           <h2>Contact</h2>
           <p>
-            Talk about Go tooling, terminal interfaces, NixOS, and web engineering. Email
-            <a href="mailto:alasamouly@gmail.com">alasamouly@gmail.com</a>,
-            <a href="https://github.com/sam0uly">GitHub</a>,
+            I live on Discord (<code>o6.r</code>). Email is for work and
+            anything important:
+            <a href="mailto:alasamouly@gmail.com">alasamouly@gmail.com</a>.
+            Also on <a href="https://github.com/sam0uly">GitHub</a>,
             <a href="https://x.com/sam0uly">X</a>,
-            <a href="/blog">Blog</a>,
+            <a href="https://wa.me/201112007898">WhatsApp</a>,
+            <a href="/blog">Blog</a>, and
             <a href="https://charm.land">Charm</a>.
           </p>
         </section>

@@ -26,6 +26,7 @@ interface RouteMeta {
   readonly favicon?: string;
   readonly mainHtml?: string;
   readonly initialData?: unknown;
+  readonly jsonLd?: Record<string, unknown>;
 }
 
 function elmPlugin(): Plugin {
@@ -208,8 +209,12 @@ function buildRouteHtml(template: string, meta: RouteMeta): string {
     );
   }
   if (meta.mainHtml) {
-    const mainBlock = `<main style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;">\n${meta.mainHtml}\n</main>`;
+    const mainBlock = `<main class="ssr-shell">\n${meta.mainHtml}\n</main>`;
     html = html.replace(/<main[\s\S]*?<\/main>/i, () => mainBlock);
+  }
+  if (meta.jsonLd !== undefined) {
+    const ldTag = `<script type="application/ld+json">${serializeInitialData(meta.jsonLd)}</script>`;
+    html = html.replace(/<\/head>/i, () => `    ${ldTag}\n  </head>`);
   }
   if (meta.initialData !== undefined) {
     const scriptTag = `<script id="__INITIAL_DATA__" type="application/json">${serializeInitialData(meta.initialData)}</script>`;
@@ -246,6 +251,28 @@ function spaFallbackPlugin(): Plugin {
           ogImage: `${SITE_ORIGIN}/og/blog.jpg`,
           ogImageAlt: 'Writing by Alaa El-Samouly (Samouly) on Go, Linux, NixOS, and software engineering.',
           mainHtml: renderBlogIndexHtml(posts),
+          jsonLd: {
+            '@context': 'https://schema.org',
+            '@graph': [
+              {
+                '@type': 'CollectionPage',
+                '@id': `${SITE_ORIGIN}/blog#webpage`,
+                url: `${SITE_ORIGIN}/blog`,
+                name: 'Writing | Alaa El-Samouly (Samouly)',
+                description:
+                  'Technical writing by Alaa El-Samouly (Samouly) on Go, Linux distributions, NixOS, terminal tooling, and software engineering.',
+                isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
+                author: { '@id': `${SITE_ORIGIN}/#person` },
+              },
+              {
+                '@type': 'BreadcrumbList',
+                itemListElement: [
+                  { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_ORIGIN}/` },
+                  { '@type': 'ListItem', position: 2, name: 'Writing', item: `${SITE_ORIGIN}/blog` },
+                ],
+              },
+            ],
+          },
         }),
         'utf8'
       );
@@ -253,18 +280,45 @@ function spaFallbackPlugin(): Plugin {
       for (const post of posts) {
         const postDirOut = join(blogDirOut, post.slug);
         mkdirSync(postDirOut, { recursive: true });
+        const postUrl = `${SITE_ORIGIN}/blog/${post.slug}`;
+        const postDesc =
+          post.summary || `Technical article "${post.title}" by Alaa El-Samouly (Samouly).`;
         writeFileSync(
           join(postDirOut, 'index.html'),
           buildRouteHtml(template, {
             title: `${post.title} | Samouly`,
-            description:
-              post.summary || `Technical article "${post.title}" by Alaa El-Samouly (Samouly).`,
-            canonicalUrl: `${SITE_ORIGIN}/blog/${post.slug}`,
+            description: postDesc,
+            canonicalUrl: postUrl,
             ogType: 'article',
             ogImage: `${SITE_ORIGIN}/og/blog-${post.slug}.jpg`,
             ogImageAlt: `${post.title} by Alaa El-Samouly (Samouly).`,
             mainHtml: renderBlogPostHtml(post),
             initialData: { kind: 'blog', slug: post.slug, blocks: post.blocks },
+            jsonLd: {
+              '@context': 'https://schema.org',
+              '@graph': [
+                {
+                  '@type': 'BlogPosting',
+                  '@id': `${postUrl}#article`,
+                  headline: post.title,
+                  description: postDesc,
+                  datePublished: post.dateIso || undefined,
+                  url: postUrl,
+                  image: `${SITE_ORIGIN}/og/blog-${post.slug}.jpg`,
+                  mainEntityOfPage: { '@type': 'WebPage', '@id': postUrl },
+                  author: { '@id': `${SITE_ORIGIN}/#person` },
+                  publisher: { '@id': `${SITE_ORIGIN}/#person` },
+                },
+                {
+                  '@type': 'BreadcrumbList',
+                  itemListElement: [
+                    { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_ORIGIN}/` },
+                    { '@type': 'ListItem', position: 2, name: 'Writing', item: `${SITE_ORIGIN}/blog` },
+                    { '@type': 'ListItem', position: 3, name: post.title, item: postUrl },
+                  ],
+                },
+              ],
+            },
           }),
           'utf8'
         );
@@ -473,6 +527,30 @@ function twigDocsPlugin(): Plugin {
           ogImageAlt: 'twig, a live terminal diff viewer written in Go by Alaa El-Samouly.',
           favicon: '/images/twig-logo.png',
           mainHtml: renderTwigLandingHtml(docs),
+          jsonLd: {
+            '@context': 'https://schema.org',
+            '@graph': [
+              {
+                '@type': 'SoftwareApplication',
+                '@id': `${SITE_ORIGIN}/twig#software`,
+                name: 'twig',
+                applicationCategory: 'DeveloperApplication',
+                operatingSystem: 'Linux, macOS',
+                url: `${SITE_ORIGIN}/twig`,
+                codeRepository: 'https://github.com/sam0uly/twig',
+                description:
+                  'A live terminal diff viewer for working trees bigger than your screen. Watches while you edit, pages million-line diffs, and stages line-by-line in a single static Go binary.',
+                author: { '@id': `${SITE_ORIGIN}/#person` },
+              },
+              {
+                '@type': 'BreadcrumbList',
+                itemListElement: [
+                  { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_ORIGIN}/` },
+                  { '@type': 'ListItem', position: 2, name: 'twig', item: `${SITE_ORIGIN}/twig` },
+                ],
+              },
+            ],
+          },
         }),
         'utf8'
       );
@@ -483,18 +561,43 @@ function twigDocsPlugin(): Plugin {
         const isIndex = doc.slug === '';
         const targetDir = isIndex ? docsOutDir : join(docsOutDir, doc.slug);
         mkdirSync(targetDir, { recursive: true });
+        const docUrl = isIndex ? `${SITE_ORIGIN}/twig/docs` : `${SITE_ORIGIN}/twig/docs/${doc.slug}`;
+        const docDesc = doc.description || doc.lead || `${doc.title} — twig documentation.`;
         writeFileSync(
           join(targetDir, 'index.html'),
           buildRouteHtml(template, {
             title: `${doc.title} | twig docs · Samouly`,
-            description: doc.description || doc.lead || `${doc.title} — twig documentation.`,
-            canonicalUrl: isIndex ? `${SITE_ORIGIN}/twig/docs` : `${SITE_ORIGIN}/twig/docs/${doc.slug}`,
+            description: docDesc,
+            canonicalUrl: docUrl,
             ogType: 'article',
             ogImage: `${SITE_ORIGIN}/og/twig.jpg`,
             ogImageAlt: `${doc.title} — twig documentation by Alaa El-Samouly.`,
             favicon: '/images/twig-logo.png',
             mainHtml: renderTwigDocHtml(doc, docs),
             initialData: { kind: 'twig', dataKey: doc.dataKey, blocks: doc.blocks },
+            jsonLd: {
+              '@context': 'https://schema.org',
+              '@graph': [
+                {
+                  '@type': 'TechArticle',
+                  '@id': `${docUrl}#article`,
+                  headline: doc.title,
+                  description: docDesc,
+                  url: docUrl,
+                  image: `${SITE_ORIGIN}/og/twig.jpg`,
+                  isPartOf: `${SITE_ORIGIN}/twig`,
+                  author: { '@id': `${SITE_ORIGIN}/#person` },
+                },
+                {
+                  '@type': 'BreadcrumbList',
+                  itemListElement: [
+                    { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_ORIGIN}/` },
+                    { '@type': 'ListItem', position: 2, name: 'twig', item: `${SITE_ORIGIN}/twig` },
+                    { '@type': 'ListItem', position: 3, name: doc.title, item: docUrl },
+                  ],
+                },
+              ],
+            },
           }),
           'utf8'
         );

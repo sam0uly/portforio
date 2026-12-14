@@ -1842,7 +1842,9 @@ viewAboutHeader _ =
             ]
             [ text "Alaa\u{00A0}El-Samouly" ]
         , p [ Attr.class "font-mono text-xs text-[var(--page-subtle)]" ]
-            [ text "Egypt" ]
+            [ span [ Attr.attribute "translate" "no" ] [ text "sam0uly" ]
+            , text " · Egypt"
+            ]
         ]
 
 
