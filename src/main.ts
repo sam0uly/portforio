@@ -7,6 +7,7 @@ import type { HeadingId, SeoMeta, ThemeName } from './types/elm';
 import { registerGrainientElement } from './web/grainient';
 import { createScrollController, type ScrollController } from './web/scroll';
 import { initControlsPill } from './web/controlsPill';
+import { initHomeCraft } from './web/homeCraft';
 import { initWorkPill } from './web/workPill';
 
 registerGrainientElement();
@@ -62,6 +63,8 @@ const app = Elm.Main.init({
     twigDocs: hydratedTwigDocs,
   },
 });
+
+initHomeCraft(reducedMotionQuery, app.ports);
 
 const setMeta = (selector: string, value: string): void => {
   document.querySelector(selector)?.setAttribute('content', value);

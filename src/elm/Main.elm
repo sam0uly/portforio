@@ -15,6 +15,7 @@ import Effects.TocWingMorph as TocWingMorph
 import Features.Blog as Blog
 import Features.Components as Components
 import Features.GithubGraph as GithubGraph
+import Features.HomeContact as HomeContact
 import Features.NotFound as NotFound
 import Features.OgImages as OgImages
 import Features.Twig as Twig
@@ -69,6 +70,9 @@ port activeHeadingChanged : (String -> msg) -> Sub msg
 port footerVisibilityChanged : (Bool -> msg) -> Sub msg
 
 
+port homeSectionChanged : (String -> msg) -> Sub msg
+
+
 type alias Flags =
     { currentYear : String
     , diveDepthMeters : String
@@ -77,17 +81,6 @@ type alias Flags =
     , components : List Components.ComponentEntry
     , twigDocs : List Twig.DocPage
     }
-
-
-type CopyState
-    = CopyIdle
-    | CopySucceeded
-    | CopyFailed
-
-
-type CopyTarget
-    = CopyTargetEmail
-    | CopyTargetDiscord
 
 
 type alias Model =
@@ -116,9 +109,14 @@ type alias Model =
     , ogImages : OgImages.Model
     , openWorkId : Maybe String
     , hoveredWork : Maybe String
+    , hoveredWorkStack : Maybe String
+    , pinnedWorkStack : Maybe String
     , githubGraph : GithubGraph.Model
-    , copyState : CopyState
-    , copyTarget : Maybe CopyTarget
+    , copyState : HomeContact.CopyState
+    , copyTarget : Maybe HomeContact.CopyTarget
+    , hoveredContact : Maybe String
+    , copyDissolveElapsed : Maybe Float
+    , homeActiveSection : String
     , liveAnnouncement : String
     }
 
@@ -133,6 +131,13 @@ type Msg
     | OgImagesMsg OgImages.Msg
     | ToggleWorkDrawer String
     | HoverWorkDrawer (Maybe String)
+    | HoverWorkStack (Maybe String)
+    | ToggleWorkStack String
+    | HoverContactCard (Maybe String)
+    | HomeSectionChanged String
+    | ScrollToHomeSection String
+    | JumpToGoWork
+    | PulseAvatar
     | GithubGraphMsg GithubGraph.Msg
     | TogglePrWing
     | ClosePrWing
@@ -461,9 +466,14 @@ init rawFlags url navKey =
       , ogImages = OgImages.init decodedFlags.blogPosts
       , openWorkId = Nothing
       , hoveredWork = Nothing
+      , hoveredWorkStack = Nothing
+      , pinnedWorkStack = Nothing
       , githubGraph = githubModel
-      , copyState = CopyIdle
+      , copyState = HomeContact.CopyIdle
       , copyTarget = Nothing
+      , hoveredContact = Nothing
+      , copyDissolveElapsed = Nothing
+      , homeActiveSection = "about"
       , liveAnnouncement = ""
       }
     , Cmd.batch
@@ -501,6 +511,7 @@ subscriptions model =
                 || TocWingMorph.isAnimating model.prWing
                 || (onHome && DitherTop.isAnimating model.ditherTop)
                 || (model.footerVisible && DitherFooter.isAnimating model.ditherFooter)
+                || (model.copyDissolveElapsed /= Nothing)
                 || (onDitherComponent && Components.isPreviewFooterAnimating model.components)
                 || (isNotFoundRoute model.route && NotFound.isAnimating model.notFound)
 
@@ -512,6 +523,7 @@ subscriptions model =
         , reducedMotionChanged ReducedMotionChanged
         , activeHeadingChanged ActiveHeadingChanged
         , footerVisibilityChanged FooterVisibilityChanged
+        , homeSectionChanged HomeSectionChanged
         , if needsHighFps then
             Browser.Events.onAnimationFrameDelta AnimationTick
 
@@ -712,6 +724,51 @@ update msg model =
             , Cmd.none
             )
 
+        HoverWorkStack maybeStack ->
+            ( { model | hoveredWorkStack = maybeStack }
+            , Cmd.none
+            )
+
+        ToggleWorkStack stackName ->
+            let
+                nextPinned =
+                    if model.pinnedWorkStack == Just stackName then
+                        Nothing
+
+                    else
+                        Just stackName
+            in
+            ( { model | pinnedWorkStack = nextPinned }
+            , Cmd.none
+            )
+
+        HoverContactCard maybeCard ->
+            ( { model | hoveredContact = maybeCard }
+            , Cmd.none
+            )
+
+        HomeSectionChanged sectionId ->
+            if sectionId == model.homeActiveSection then
+                ( model, Cmd.none )
+
+            else
+                ( { model | homeActiveSection = sectionId }
+                , Cmd.none
+                )
+
+        ScrollToHomeSection sectionId ->
+            ( model, scrollToHeading sectionId )
+
+        JumpToGoWork ->
+            ( { model | pinnedWorkStack = Just "Go" }
+            , scrollToHeading "work"
+            )
+
+        PulseAvatar ->
+            ( { model | ditherTop = DitherTop.triggerRipple model.ditherTop }
+            , Cmd.none
+            )
+
         GithubGraphMsg subMsg ->
             let
                 ( nextGraph, graphCmd ) =
@@ -883,6 +940,22 @@ update msg model =
                 ditherTopActive =
                     model.route == Home && DitherTop.isAnimating model.ditherTop
 
+                nextCopyDissolve =
+                    case model.copyDissolveElapsed of
+                        Nothing ->
+                            Nothing
+
+                        Just elapsed ->
+                            let
+                                nextElapsed =
+                                    elapsed + min 50 dtMs
+                            in
+                            if nextElapsed >= 240.0 then
+                                Nothing
+
+                            else
+                                Just nextElapsed
+
                 ditherFooterInteractive =
                     model.footerVisible && DitherFooter.isAnimating model.ditherFooter
 
@@ -918,6 +991,7 @@ update msg model =
                 , escapeWing = nextEscapeWing
                 , prWing = nextPrWing
                 , prWingOpen = shouldPrOpen
+                , copyDissolveElapsed = nextCopyDissolve
                 , ditherAccumMs = nextDitherAccum
                 , ditherTop =
                     if ditherTopActive then
@@ -1023,8 +1097,8 @@ update msg model =
 
         CopyEmail ->
             ( { model
-                | copyState = CopyIdle
-                , copyTarget = Just CopyTargetEmail
+                | copyState = HomeContact.CopyIdle
+                , copyTarget = Just HomeContact.CopyTargetEmail
                 , liveAnnouncement = "Copying email…"
               }
             , copyToClipboard emailAddress
@@ -1032,8 +1106,8 @@ update msg model =
 
         CopyDiscord ->
             ( { model
-                | copyState = CopyIdle
-                , copyTarget = Just CopyTargetDiscord
+                | copyState = HomeContact.CopyIdle
+                , copyTarget = Just HomeContact.CopyTargetDiscord
                 , liveAnnouncement = "Copying Discord username…"
               }
             , copyToClipboard discordUsername
@@ -1044,14 +1118,22 @@ update msg model =
                 let
                     announcement =
                         case model.copyTarget of
-                            Just CopyTargetDiscord ->
+                            Just HomeContact.CopyTargetDiscord ->
                                 "Discord username copied to clipboard."
 
                             _ ->
                                 "Email copied to clipboard."
+
+                    nextDissolve =
+                        if model.flags.prefersReducedMotion || not model.motionPlaying then
+                            Nothing
+
+                        else
+                            Just 0.0
                 in
                 ( { model
-                    | copyState = CopySucceeded
+                    | copyState = HomeContact.CopySucceeded
+                    , copyDissolveElapsed = nextDissolve
                     , liveAnnouncement = announcement
                   }
                 , Process.sleep 2200 |> Task.perform (\_ -> ResetCopyState)
@@ -1061,21 +1143,21 @@ update msg model =
                 let
                     announcement =
                         case model.copyTarget of
-                            Just CopyTargetDiscord ->
+                            Just HomeContact.CopyTargetDiscord ->
                                 "Clipboard unavailable. Discord username is o6.r."
 
                             _ ->
                                 "Clipboard unavailable. Open the email link directly."
                 in
                 ( { model
-                    | copyState = CopyFailed
+                    | copyState = HomeContact.CopyFailed
                     , liveAnnouncement = announcement
                   }
                 , Process.sleep 2800 |> Task.perform (\_ -> ResetCopyState)
                 )
 
         ResetCopyState ->
-            ( { model | copyState = CopyIdle, copyTarget = Nothing }, Cmd.none )
+            ( { model | copyState = HomeContact.CopyIdle, copyTarget = Nothing, copyDissolveElapsed = Nothing }, Cmd.none )
 
 
 startNavigation : Bool -> Route -> Model -> ( Model, Cmd Msg )
@@ -1598,12 +1680,31 @@ viewSheetBody model =
                                     let
                                         ( prBtnDisplayOpen, prBtnCoverage ) =
                                             prBtnDitherState model.prWing
+
+                                        activeWorkStack =
+                                            case model.hoveredWorkStack of
+                                                Just s ->
+                                                    Just s
+
+                                                Nothing ->
+                                                    model.pinnedWorkStack
+
+                                        copyDissolve =
+                                            case model.copyDissolveElapsed of
+                                                Just elapsed ->
+                                                    clamp 0 1 (sin (pi * clamp 0 1 (elapsed / 240.0)))
+
+                                                Nothing ->
+                                                    0.0
                                     in
-                                    div [ Attr.class "flex flex-col pointer-events-auto" ]
-                                        [ Lazy.lazy4 viewAbout model.flags.diveDepthMeters model.theme model.motionPlaying model.ditherTop
-                                        , Lazy.lazy2 viewWork model.openWorkId model.hoveredWork
-                                        , Lazy.lazy4 viewGithub model.theme prBtnDisplayOpen prBtnCoverage model.githubGraph
-                                        , Lazy.lazy2 viewContact model.copyState model.copyTarget
+                                    div
+                                        [ Attr.attribute "data-home-root" "true"
+                                        , Attr.class "flex flex-col pointer-events-auto"
+                                        ]
+                                        [ Lazy.lazy5 viewAbout (model.homeActiveSection == "about") model.flags.diveDepthMeters model.theme model.motionPlaying model.ditherTop
+                                        , Lazy.lazy5 viewWork (model.homeActiveSection == "work") model.openWorkId model.hoveredWork activeWorkStack model.pinnedWorkStack
+                                        , Lazy.lazy5 viewGithub (model.homeActiveSection == "github" || model.prWingOpen) model.theme prBtnDisplayOpen prBtnCoverage model.githubGraph
+                                        , Lazy.lazy5 viewContact (model.homeActiveSection == "contact") model.copyState model.copyTarget model.hoveredContact copyDissolve
                                         ]
 
                                 BlogIndex ->
@@ -1695,112 +1796,207 @@ viewScrollTrack _ =
 -- VERTICAL ROTATED SECTION HEADING WITH SOLID-BOTTOM TO TOP-DITHER CAP
 
 
-viewVerticalLabel : String -> Html msg
-viewVerticalLabel labelText =
+viewVerticalTabBox : Bool -> String -> String -> String -> Html Msg -> Html Msg
+viewVerticalTabBox isActive activeBg activeFg sectionId innerLabel =
+    let
+        bgColor =
+            if isActive then
+                activeBg
+
+            else
+                "var(--tab-bg)"
+    in
     div [ Attr.class "flex flex-col items-start shrink-0" ]
         [ div
-            [ Attr.class "inline-flex sm:flex-col items-stretch h-5 sm:h-auto sm:w-7"
-            , Attr.style "color" "var(--tab-bg)"
+            [ Attr.class "bayer-tab-trigger inline-flex sm:flex-col items-stretch h-5 sm:h-auto sm:w-7 transition-[color,transform] duration-250 cursor-pointer"
+            , Attr.style "color" bgColor
+            , Events.onClick (ScrollToHomeSection sectionId)
+            , Attr.attribute "data-active"
+                (if isActive then
+                    "true"
+
+                 else
+                    "false"
+                )
             ]
             [ div [ Attr.class "hidden sm:block" ] [ ditherCapSvg ]
-            , span
-                [ Attr.class "font-mono text-[10px] tracking-[0.14em] px-2 sm:px-0 sm:py-2.5 flex items-center justify-center leading-none"
-                , Attr.style "background-color" "var(--tab-bg)"
-                , Attr.style "color" "var(--tab-fg)"
-                ]
-                [ span [ Attr.class "sm:vertical-heading" ] [ text labelText ] ]
+            , innerLabel
             , div [ Attr.class "sm:hidden flex items-stretch" ] [ ditherTailSvg ]
             ]
         ]
 
 
-viewVerticalHeading : String -> String -> Html msg
-viewVerticalHeading headingId labelText =
-    div [ Attr.class "flex flex-col items-start shrink-0" ]
-        [ div
-            [ Attr.class "inline-flex sm:flex-col items-stretch h-5 sm:h-auto sm:w-7"
-            , Attr.style "color" "var(--tab-bg)"
+viewVerticalLabel : Bool -> String -> String -> String -> Html Msg
+viewVerticalLabel isActive activeBg activeFg labelText =
+    let
+        ( bgColor, fgColor ) =
+            if isActive then
+                ( activeBg, activeFg )
+
+            else
+                ( "var(--tab-bg)", "var(--tab-fg)" )
+
+        sectionId =
+            String.toLower labelText
+    in
+    viewVerticalTabBox isActive
+        activeBg
+        activeFg
+        sectionId
+        (button
+            [ Attr.type_ "button"
+            , Attr.title ("Jump to " ++ labelText)
+            , Attr.class ("font-mono text-[10px] tracking-[0.14em] px-2 sm:px-0 sm:py-2.5 flex items-center justify-center leading-none transition-colors duration-250 cursor-pointer " ++ focusRing)
+            , Attr.style "background-color" bgColor
+            , Attr.style "color" fgColor
             ]
-            [ div [ Attr.class "hidden sm:block" ] [ ditherCapSvg ]
-            , h2
-                [ Attr.id headingId
-                , Attr.class "font-mono text-[10px] tracking-[0.14em] px-2 sm:px-0 sm:py-2.5 flex items-center justify-center leading-none"
-                , Attr.style "background-color" "var(--tab-bg)"
-                , Attr.style "color" "var(--tab-fg)"
+            [ span [ Attr.class "sm:vertical-heading" ] [ text labelText ] ]
+        )
+
+
+viewVerticalHeading : Bool -> String -> String -> String -> String -> Html Msg
+viewVerticalHeading isActive activeBg activeFg headingId labelText =
+    let
+        ( bgColor, fgColor ) =
+            if isActive then
+                ( activeBg, activeFg )
+
+            else
+                ( "var(--tab-bg)", "var(--tab-fg)" )
+
+        sectionId =
+            String.toLower labelText
+    in
+    viewVerticalTabBox isActive
+        activeBg
+        activeFg
+        sectionId
+        (h2
+            [ Attr.id headingId
+            , Attr.class "font-mono text-[10px] tracking-[0.14em] flex items-stretch justify-center leading-none transition-colors duration-250"
+            , Attr.style "background-color" bgColor
+            , Attr.style "color" fgColor
+            ]
+            [ button
+                [ Attr.type_ "button"
+                , Attr.title ("Jump to " ++ labelText)
+                , Attr.class ("w-full px-2 sm:px-0 sm:py-2.5 flex items-center justify-center cursor-pointer " ++ focusRing)
                 ]
                 [ span [ Attr.class "sm:vertical-heading" ] [ text labelText ] ]
-            , div [ Attr.class "sm:hidden flex items-stretch" ] [ ditherTailSvg ]
             ]
-        ]
+        )
+
+
+bayerRankAttr : Int -> Int -> Html.Attribute msg
+bayerRankAttr x y =
+    let
+        b2 ax ay =
+            let
+                fx =
+                    toFloat (modBy 2 ax)
+
+                fy =
+                    toFloat (modBy 2 ay)
+            in
+            (fx * 0.5 + fy * fy * 0.75) - toFloat (floor (fx * 0.5 + fy * fy * 0.75))
+
+        rank =
+            round ((b2 (x // 2) (y // 2) * 0.25 + b2 x y) * 6.0)
+    in
+    Attr.style "--bayer-r" (String.fromInt (clamp 0 7 rank))
 
 
 ditherTailSvg : Html msg
 ditherTailSvg =
+    let
+        px x y w h =
+            rect
+                [ SvgAttr.x (String.fromInt x)
+                , SvgAttr.y (String.fromInt y)
+                , SvgAttr.width (String.fromInt w)
+                , SvgAttr.height (String.fromInt h)
+                , SvgAttr.fill "currentColor"
+                , bayerRankAttr x y
+                ]
+                []
+    in
     svg
         [ SvgAttr.viewBox "0 0 6 6"
         , SvgAttr.preserveAspectRatio "none"
-        , SvgAttr.class "block w-4 h-full -ml-px shrink-0"
+        , SvgAttr.class "bayer-tab-cap block w-4 h-full -ml-px shrink-0"
         , Attr.attribute "shape-rendering" "crispEdges"
         , Attr.attribute "aria-hidden" "true"
         , Attr.attribute "focusable" "false"
         ]
-        [ rect [ SvgAttr.x "0", SvgAttr.y "0", SvgAttr.width "1", SvgAttr.height "6", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "1", SvgAttr.y "0", SvgAttr.width "1", SvgAttr.height "2", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "1", SvgAttr.y "3", SvgAttr.width "1", SvgAttr.height "2", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "2", SvgAttr.y "1", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "2", SvgAttr.y "3", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "2", SvgAttr.y "5", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "3", SvgAttr.y "0", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "3", SvgAttr.y "2", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "3", SvgAttr.y "4", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "4", SvgAttr.y "1", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "4", SvgAttr.y "5", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "5", SvgAttr.y "3", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
+        [ px 0 0 1 6
+        , px 1 0 1 2
+        , px 1 3 1 2
+        , px 2 1 1 1
+        , px 2 3 1 1
+        , px 2 5 1 1
+        , px 3 0 1 1
+        , px 3 2 1 1
+        , px 3 4 1 1
+        , px 4 1 1 1
+        , px 4 5 1 1
+        , px 5 3 1 1
         ]
 
 
 ditherCapSvg : Html msg
 ditherCapSvg =
+    let
+        px x y w h =
+            rect
+                [ SvgAttr.x (String.fromInt x)
+                , SvgAttr.y (String.fromInt y)
+                , SvgAttr.width (String.fromInt w)
+                , SvgAttr.height (String.fromInt h)
+                , SvgAttr.fill "currentColor"
+                , bayerRankAttr x y
+                ]
+                []
+    in
     svg
         [ SvgAttr.viewBox "0 0 12 8"
         , SvgAttr.preserveAspectRatio "none"
-        , SvgAttr.class "block w-full h-3.5 -mb-px"
+        , SvgAttr.class "bayer-tab-cap block w-full h-3.5 -mb-px"
         , Attr.attribute "shape-rendering" "crispEdges"
         , Attr.attribute "aria-hidden" "true"
         , Attr.attribute "focusable" "false"
         ]
-        [ rect [ SvgAttr.x "1", SvgAttr.y "0", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "5", SvgAttr.y "0", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "9", SvgAttr.y "0", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "3", SvgAttr.y "1", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "7", SvgAttr.y "1", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "11", SvgAttr.y "1", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "0", SvgAttr.y "2", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "2", SvgAttr.y "2", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "4", SvgAttr.y "2", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "6", SvgAttr.y "2", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "8", SvgAttr.y "2", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "10", SvgAttr.y "2", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "1", SvgAttr.y "3", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "3", SvgAttr.y "3", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "5", SvgAttr.y "3", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "7", SvgAttr.y "3", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "9", SvgAttr.y "3", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "11", SvgAttr.y "3", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "0", SvgAttr.y "4", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "2", SvgAttr.y "4", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "4", SvgAttr.y "4", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "6", SvgAttr.y "4", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "8", SvgAttr.y "4", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "10", SvgAttr.y "4", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "0", SvgAttr.y "5", SvgAttr.width "2", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "3", SvgAttr.y "5", SvgAttr.width "3", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "7", SvgAttr.y "5", SvgAttr.width "3", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "11", SvgAttr.y "5", SvgAttr.width "1", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "0", SvgAttr.y "6", SvgAttr.width "4", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "5", SvgAttr.y "6", SvgAttr.width "4", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "10", SvgAttr.y "6", SvgAttr.width "2", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
-        , rect [ SvgAttr.x "0", SvgAttr.y "7", SvgAttr.width "12", SvgAttr.height "1", SvgAttr.fill "currentColor" ] []
+        [ px 1 0 1 1
+        , px 5 0 1 1
+        , px 9 0 1 1
+        , px 3 1 1 1
+        , px 7 1 1 1
+        , px 11 1 1 1
+        , px 0 2 1 1
+        , px 2 2 1 1
+        , px 4 2 1 1
+        , px 6 2 1 1
+        , px 8 2 1 1
+        , px 10 2 1 1
+        , px 1 3 1 1
+        , px 3 3 1 1
+        , px 5 3 1 1
+        , px 7 3 1 1
+        , px 9 3 1 1
+        , px 11 3 1 1
+        , px 0 4 1 1
+        , px 2 4 1 1
+        , px 4 4 1 1
+        , px 6 4 1 1
+        , px 8 4 1 1
+        , px 10 4 1 1
+        , px 0 5 2 1
+        , px 3 5 3 1
+        , px 7 5 3 1
+        , px 11 5 1 1
+        , px 0 6 4 1
+        , px 5 6 4 1
+        , px 10 6 2 1
+        , px 0 7 12 1
         ]
 
 
@@ -1808,14 +2004,15 @@ ditherCapSvg =
 -- 1. ABOUT
 
 
-viewAbout : String -> Theme -> Bool -> DitherTop.Model -> Html Msg
-viewAbout diveDepthMeters theme motionPlaying ditherTopModel =
+viewAbout : Bool -> String -> Theme -> Bool -> DitherTop.Model -> Html Msg
+viewAbout isActive diveDepthMeters theme motionPlaying ditherTopModel =
     section
         [ Attr.id "about"
+        , Attr.attribute "data-home-section" "about"
         , Attr.attribute "aria-labelledby" "about-heading"
         , Attr.class "scroll-mt-8 flex flex-col gap-y-3 sm:grid sm:grid-cols-[2.75rem_1fr] sm:gap-x-6 sm:items-start"
         ]
-        [ Lazy.lazy viewVerticalLabel "About"
+        [ Lazy.lazy4 viewVerticalLabel isActive "var(--callout-note-bg)" "var(--callout-note-fg)" "About"
         , div [ Attr.class "min-w-0 grid grid-cols-[1fr_auto] sm:grid-rows-[auto_auto_1fr] gap-x-4 sm:gap-x-5 items-start" ]
             [ Lazy.lazy viewAboutHeader ()
             , div [ Attr.class "col-start-2 row-start-1 row-span-2 sm:justify-self-center shrink-0" ]
@@ -1842,14 +2039,46 @@ viewAboutHeader _ =
         [ h1
             [ Attr.id "about-heading"
             , Attr.attribute "translate" "no"
-            , Attr.class "font-display font-semibold text-2xl sm:text-[2.125rem] leading-[1.08] tracking-[-0.03em] text-balance text-[var(--page-fg)]"
+            , Events.onClick PulseAvatar
+            , Attr.title "Ripple portrait"
+            , Attr.class "font-display font-semibold text-2xl sm:text-[2.125rem] leading-[1.08] tracking-[-0.03em] text-balance text-[var(--page-fg)] cursor-pointer select-none"
             ]
             [ text "Alaa\u{00A0}El-Samouly" ]
         , p [ Attr.class "font-mono text-xs text-[var(--page-subtle)]" ]
-            [ span [ Attr.attribute "translate" "no" ] [ text "sam0uly" ]
+            [ span [ Attr.attribute "translate" "no", Attr.class "about-handle" ] [ text "sam0uly" ]
             , text " · Egypt"
             ]
         ]
+
+
+viewDiveOdometer : String -> Html msg
+viewDiveOdometer diveDepthMeters =
+    let
+        renderChar ch =
+            case String.toInt (String.fromChar ch) of
+                Just n ->
+                    span
+                        [ Attr.class "dive-digit-window"
+                        , Attr.style "--d" (String.fromInt n)
+                        ]
+                        [ span [ Attr.class "dive-digit-reel", Attr.attribute "aria-hidden" "true" ]
+                            (List.map
+                                (\i -> span [ Attr.class "dive-digit-cell" ] [ text (String.fromInt i) ])
+                                (List.range 0 n)
+                            )
+                        , span [ Attr.class "sr-only" ] [ text (String.fromInt n) ]
+                        ]
+
+                Nothing ->
+                    span [] [ text (String.fromChar ch) ]
+    in
+    span
+        [ Attr.class "dive-odometer tabular-nums text-[var(--page-fg)]"
+        , Attr.title "35 meters freediving"
+        ]
+        (List.map renderChar (String.toList diveDepthMeters)
+            ++ [ span [] [ text "\u{00A0}m" ] ]
+        )
 
 
 viewAboutBio : String -> Html Msg
@@ -1862,19 +2091,28 @@ viewAboutBio diveDepthMeters =
             , Attr.rel "noopener noreferrer"
             , Attr.attribute "translate" "no"
             , Attr.class
-                ("text-[var(--page-fg)] font-medium underline decoration-current/30 underline-offset-4 transition-[color,text-decoration-color] duration-150 hover:decoration-current rounded-xs "
+                ("about-charm-link text-[var(--page-fg)] font-medium rounded-xs "
                     ++ focusRing
                 )
             ]
             [ text "Charm" ]
         , text ", building terminal interfaces and CLI tooling in "
-        , span [ Attr.attribute "translate" "no", Attr.class "text-[var(--page-fg)] font-medium" ] [ text "Go" ]
+        , button
+            [ Attr.type_ "button"
+            , Attr.attribute "translate" "no"
+            , Events.onMouseEnter (HoverWorkStack (Just "Go"))
+            , Events.onMouseLeave (HoverWorkStack Nothing)
+            , Events.onClick JumpToGoWork
+            , Attr.title "Spotlight Go projects"
+            , Attr.class ("about-bio-go text-[var(--page-fg)] font-medium cursor-pointer rounded-xs " ++ focusRing)
+            ]
+            [ text "Go" ]
         , text ", plus web applications in "
         , span [ Attr.attribute "translate" "no", Attr.class "text-[var(--page-fg)] font-medium" ] [ text "Nuxt" ]
         , text " and "
         , span [ Attr.attribute "translate" "no", Attr.class "text-[var(--page-fg)] font-medium" ] [ text "Vue" ]
         , text ". Outside work: tennis, freediving to "
-        , span [ Attr.class "tabular-nums text-[var(--page-fg)]" ] [ text (diveDepthMeters ++ "\u{00A0}m") ]
+        , viewDiveOdometer diveDepthMeters
         , text ", bird hunting, and riding a "
         , span [ Attr.attribute "translate" "no", Attr.class "text-[var(--page-fg)]" ] [ text "Lifan\u{00A0}KPV150" ]
         , text "."
@@ -1885,21 +2123,26 @@ viewAboutBio diveDepthMeters =
 -- 2. WORK
 
 
-viewWork : Maybe String -> Maybe String -> Html Msg
-viewWork openWorkId hoveredWork =
+viewWork : Bool -> Maybe String -> Maybe String -> Maybe String -> Maybe String -> Html Msg
+viewWork isActive openWorkId hoveredWork activeStack pinnedStack =
     section
         [ Attr.id "work"
+        , Attr.attribute "data-home-section" "work"
         , Attr.attribute "aria-labelledby" "work-heading"
         , Attr.class "scroll-mt-8 mt-14 sm:mt-24 flex flex-col gap-y-3 sm:grid sm:grid-cols-[2.75rem_1fr] sm:gap-x-6 sm:items-start"
         ]
-        [ viewVerticalHeading "work-heading" "Work"
+        [ viewVerticalHeading isActive "var(--callout-note-bg)" "var(--callout-note-fg)" "work-heading" "Work"
         , WorkSection.view
             { onToggle = ToggleWorkDrawer
             , onHover = HoverWorkDrawer
             , onNavigate = Navigate
+            , onHoverStack = HoverWorkStack
+            , onToggleStack = ToggleWorkStack
             }
             openWorkId
             hoveredWork
+            activeStack
+            pinnedStack
         ]
 
 
@@ -1920,14 +2163,15 @@ prBtnDitherState prWing =
         ( True, (1.0 - p) * 2.0 )
 
 
-viewGithub : Theme -> Bool -> Float -> GithubGraph.Model -> Html Msg
-viewGithub theme prBtnDisplayOpen prBtnCoverage graphModel =
+viewGithub : Bool -> Theme -> Bool -> Float -> GithubGraph.Model -> Html Msg
+viewGithub isActive theme prBtnDisplayOpen prBtnCoverage graphModel =
     section
         [ Attr.id "github"
+        , Attr.attribute "data-home-section" "github"
         , Attr.attribute "aria-labelledby" "github-heading"
         , Attr.class "scroll-mt-8 mt-12 sm:mt-16 flex flex-col gap-y-3 sm:grid sm:grid-cols-[2.75rem_1fr] sm:gap-x-6 sm:items-start"
         ]
-        [ viewVerticalHeading "github-heading" "GitHub"
+        [ viewVerticalHeading isActive "var(--callout-tip-bg)" "var(--callout-tip-fg)" "github-heading" "GitHub"
         , GithubGraph.view
             { toMsg = GithubGraphMsg
             , onTogglePrWing = TogglePrWing
@@ -1943,233 +2187,24 @@ viewGithub theme prBtnDisplayOpen prBtnCoverage graphModel =
 -- 4. CONTACT
 
 
-viewContact : CopyState -> Maybe CopyTarget -> Html Msg
-viewContact copyState copyTarget =
-    let
-        emailCopyState =
-            if copyTarget == Just CopyTargetEmail then
-                copyState
-
-            else
-                CopyIdle
-
-        isCopied =
-            emailCopyState == CopySucceeded
-    in
+viewContact : Bool -> HomeContact.CopyState -> Maybe HomeContact.CopyTarget -> Maybe String -> Float -> Html Msg
+viewContact isActive copyState copyTarget hoveredCard copyDissolve =
     section
         [ Attr.id "contact"
+        , Attr.attribute "data-home-section" "contact"
         , Attr.attribute "aria-labelledby" "contact-heading"
         , Attr.class "scroll-mt-8 mt-12 sm:mt-14 pb-4 sm:pb-6 flex flex-col gap-y-3 sm:grid sm:grid-cols-[2.75rem_1fr] sm:gap-x-6 sm:items-start"
         ]
-        [ viewVerticalHeading "contact-heading" "Contact"
-        , div [ Attr.class "min-w-0 pt-0.5 space-y-3.5" ]
-            [ p [ Attr.class "text-[14px] leading-relaxed text-pretty text-[var(--page-muted)]" ]
-                [ text "I live on "
-                , span [ Attr.attribute "translate" "no", Attr.class "text-[var(--page-fg)] font-medium" ] [ text "Discord" ]
-                , text ". Email is for work and anything important."
-                ]
-            , div [ Attr.class "box-squircle bg-[var(--surface-2)] px-3.5 py-2.5 flex items-center justify-between gap-3" ]
-                [ div [ Attr.class "min-w-0 flex items-center gap-2.5" ]
-                    [ mailIcon
-                    , a
-                        [ Attr.href ("mailto:" ++ emailAddress)
-                        , Attr.attribute "translate" "no"
-                        , Attr.class
-                            ("font-mono text-[13px] font-medium text-[var(--page-fg)] underline decoration-current/30 underline-offset-4 transition-[color,text-decoration-color] duration-150 hover:decoration-current break-all rounded-xs "
-                                ++ focusRing
-                            )
-                        ]
-                        [ text emailAddress ]
-                    ]
-                , button
-                    [ Attr.type_ "button"
-                    , Events.onClick CopyEmail
-                    , Attr.attribute "aria-label"
-                        (if isCopied then
-                            "Copied email address"
-
-                         else
-                            "Copy email address"
-                        )
-                    , Attr.class
-                        ("shrink-0 btn-squircle px-2.5 py-1.5 inline-flex items-center gap-1.5 font-mono text-[11px] transition-colors duration-150 cursor-pointer "
-                            ++ (if isCopied then
-                                    "bg-[var(--tab-bg)] text-[var(--page-fg)]"
-
-                                else
-                                    "bg-[var(--surface-3)] hover:bg-[var(--tab-bg)] text-[var(--page-muted)] hover:text-[var(--page-fg)]"
-                               )
-                            ++ " "
-                            ++ focusRing
-                        )
-                    ]
-                    [ Blog.viewCopyIcon isCopied
-                    , span []
-                        [ text
-                            (case emailCopyState of
-                                CopySucceeded ->
-                                    "Done"
-
-                                CopyFailed ->
-                                    "Unavailable"
-
-                                CopyIdle ->
-                                    "Copy"
-                            )
-                        ]
-                    ]
-                ]
-            , div [ Attr.class "grid grid-cols-1 sm:grid-cols-6 gap-2" ]
-                [ viewContactCard
-                    { name = "GitHub"
-                    , handle = "@sam0uly"
-                    , note = "Go, TUIs & open source"
-                    , href = "https://github.com/sam0uly"
-                    , spanClass = "sm:col-span-2"
-                    }
-                , viewContactCard
-                    { name = "X"
-                    , handle = "@sam0uly"
-                    , note = "Builds & quick updates"
-                    , href = "https://x.com/sam0uly"
-                    , spanClass = "sm:col-span-2"
-                    }
-                , viewDiscordCard copyState copyTarget
-                , viewContactCard
-                    { name = "WhatsApp"
-                    , handle = "01112007898"
-                    , note = "Direct chat"
-                    , href = "https://wa.me/201112007898"
-                    , spanClass = "sm:col-span-3"
-                    }
-                , viewContactCard
-                    { name = "Charm"
-                    , handle = "charm.land"
-                    , note = "Where I build terminal tools"
-                    , href = "https://charm.land"
-                    , spanClass = "sm:col-span-3"
-                    }
-                ]
-            ]
-        ]
-
-
-viewDiscordCard : CopyState -> Maybe CopyTarget -> Html Msg
-viewDiscordCard copyState copyTarget =
-    let
-        discordCopyState =
-            if copyTarget == Just CopyTargetDiscord then
-                copyState
-
-            else
-                CopyIdle
-
-        isDiscordCopied =
-            discordCopyState == CopySucceeded
-
-        noteText =
-            case discordCopyState of
-                CopySucceeded ->
-                    "Copied to clipboard"
-
-                CopyFailed ->
-                    "Clipboard unavailable"
-
-                CopyIdle ->
-                    "Click to copy username"
-    in
-    button
-        [ Attr.type_ "button"
-        , Events.onClick CopyDiscord
-        , Attr.attribute "translate" "no"
-        , Attr.attribute "aria-label"
-            (if isDiscordCopied then
-                "Copied Discord username o6.r"
-
-             else
-                "Copy Discord username o6.r"
-            )
-        , Attr.class
-            ("group box-squircle px-3.5 py-2.5 flex flex-col gap-0.5 text-left transition-colors duration-150 cursor-pointer sm:col-span-2 "
-                ++ (if isDiscordCopied then
-                        "bg-[var(--surface-2)]"
-
-                    else
-                        "bg-[var(--surface-1)] hover:bg-[var(--surface-2)]"
-                   )
-                ++ " "
-                ++ focusRing
-            )
-        ]
-        [ div [ Attr.class "w-full flex items-center justify-between gap-2 text-[var(--page-subtle)] group-hover:text-[var(--page-fg)] transition-colors duration-150" ]
-            [ span [ Attr.class "text-[13.5px] font-medium text-[var(--page-fg)]" ]
-                [ text "Discord" ]
-            , Blog.viewCopyIcon isDiscordCopied
-            ]
-        , span [ Attr.class "font-mono text-[11px] text-[var(--page-subtle)] tabular-nums" ]
-            [ text discordUsername ]
-        , span [ Attr.class "text-[12px] text-[var(--page-muted)] mt-0.5" ]
-            [ text noteText ]
-        ]
-
-
-mailIcon : Html msg
-mailIcon =
-    svg
-        [ SvgAttr.viewBox "0 0 16 16"
-        , SvgAttr.fill "none"
-        , SvgAttr.class "size-[15px] shrink-0 text-[var(--page-subtle)]"
-        , Attr.attribute "aria-hidden" "true"
-        , Attr.attribute "focusable" "false"
-        ]
-        [ rect
-            [ SvgAttr.x "1.75"
-            , SvgAttr.y "3"
-            , SvgAttr.width "12.5"
-            , SvgAttr.height "10"
-            , SvgAttr.rx "1.75"
-            , SvgAttr.stroke "currentColor"
-            , SvgAttr.strokeWidth "1.35"
-            ]
-            []
-        , path
-            [ SvgAttr.d "M2.5 4.25L8 8.5L13.5 4.25"
-            , SvgAttr.stroke "currentColor"
-            , SvgAttr.strokeWidth "1.35"
-            , SvgAttr.strokeLinecap "round"
-            , SvgAttr.strokeLinejoin "round"
-            ]
-            []
-        ]
-
-
-viewContactCard : { name : String, handle : String, note : String, href : String, spanClass : String } -> Html msg
-viewContactCard card =
-    a
-        [ Attr.href card.href
-        , Attr.target "_blank"
-        , Attr.rel "noopener noreferrer"
-        , Attr.attribute "translate" "no"
-        , Attr.class
-            ("group box-squircle bg-[var(--surface-1)] hover:bg-[var(--surface-2)] px-3.5 py-2.5 flex flex-col gap-0.5 transition-colors duration-150 "
-                ++ card.spanClass
-                ++ " "
-                ++ focusRing
-            )
-        ]
-        [ div [ Attr.class "flex items-center justify-between gap-2" ]
-            [ span [ Attr.class "text-[13.5px] font-medium text-[var(--page-fg)]" ]
-                [ text card.name ]
-            , span
-                [ Attr.class "font-mono text-[11px] text-[var(--page-subtle)] group-hover:text-[var(--page-fg)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                , Attr.attribute "aria-hidden" "true"
-                ]
-                [ text "↗" ]
-            ]
-        , span [ Attr.class "font-mono text-[11px] text-[var(--page-subtle)] tabular-nums" ]
-            [ text card.handle ]
-        , span [ Attr.class "text-[12px] text-[var(--page-muted)] mt-0.5" ]
-            [ text card.note ]
+        [ viewVerticalHeading isActive "var(--callout-warn-bg)" "var(--callout-warn-fg)" "contact-heading" "Contact"
+        , HomeContact.view
+            { copyState = copyState
+            , copyTarget = copyTarget
+            , hoveredCard = hoveredCard
+            , copyDissolve = copyDissolve
+            , onCopyEmail = CopyEmail
+            , onCopyDiscord = CopyDiscord
+            , onHoverCard = HoverContactCard
+            }
         ]
 
 

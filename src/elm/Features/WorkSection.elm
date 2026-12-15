@@ -5,7 +5,7 @@ import Html exposing (Html, a, button, div, li, p, span, text, ul)
 import Html.Attributes as Attr
 import Html.Events as Events
 import Json.Decode as Decode
-import Svg exposing (rect, svg)
+import Svg exposing (path, rect, svg)
 import Svg.Attributes as SvgAttr
 
 
@@ -204,217 +204,596 @@ onInternalLinkClick msg =
         )
 
 
+isInteractiveTarget : Decode.Decoder Bool
+isInteractiveTarget =
+    Decode.field "tagName" Decode.string
+        |> Decode.andThen
+            (\tag ->
+                let
+                    upper =
+                        String.toUpper tag
+                in
+                if upper == "A" || upper == "BUTTON" then
+                    Decode.succeed True
+
+                else
+                    Decode.field "parentElement" (Decode.nullable (Decode.lazy (\_ -> isInteractiveTarget)))
+                        |> Decode.map (Maybe.withDefault False)
+            )
+
+
 view :
     { onToggle : String -> msg
     , onHover : Maybe String -> msg
     , onNavigate : Route -> msg
+    , onHoverStack : Maybe String -> msg
+    , onToggleStack : String -> msg
     }
     -> Maybe String
     -> Maybe String
+    -> Maybe String
+    -> Maybe String
     -> Html msg
-view handlers openId hoveredId =
+view handlers openId hoveredId activeStack pinnedStack =
     let
-        activeHoverId =
-            hoveredId
-
         hasHover =
             hoveredId /= Nothing
     in
-    div
-        [ Attr.class "relative min-w-0 space-y-1.5"
-        , Attr.attribute "data-work-list" "true"
-        , Events.onMouseLeave (handlers.onHover Nothing)
-        ]
-        (div
-            [ Attr.id "work-slide-pill"
-            , Attr.attribute "aria-hidden" "true"
-            , Attr.class "work-slide-pill pointer-events-none absolute inset-x-0 top-0 z-0 box-squircle bg-[var(--tab-bg)]/55"
+    div [ Attr.class "min-w-0" ]
+        [ viewStackWhisper handlers activeStack pinnedStack
+        , div
+            [ Attr.class "relative min-w-0 space-y-1.5"
+            , Attr.attribute "data-work-list" "true"
+            , Events.onMouseLeave (handlers.onHover Nothing)
             ]
-            []
-            :: List.map
-                (\item ->
-                    let
-                        isOpen =
-                            openId == Just item.id
+            (div
+                [ Attr.id "work-slide-pill"
+                , Attr.attribute "aria-hidden" "true"
+                , Attr.class "work-slide-pill pointer-events-none absolute inset-x-0 top-0 z-0 box-squircle bg-[var(--tab-bg)]/55"
+                ]
+                []
+                :: List.indexedMap
+                    (\projectIdx item ->
+                        let
+                            isOpen =
+                                openId == Just item.id
 
-                        isHovered =
-                            activeHoverId == Just item.id
+                            isHovered =
+                                hoveredId == Just item.id
 
-                        isDimmed =
-                            hasHover && not isHovered && not isOpen
+                            isStackMatched =
+                                case activeStack of
+                                    Just targetTech ->
+                                        List.member targetTech item.stack
 
-                        ( bg, fg ) =
-                            if isDimmed then
-                                ( "var(--tab-bg)", "var(--tab-fg)" )
+                                    Nothing ->
+                                        False
 
-                            else
+                            ( accentBg, accentFg ) =
                                 accentVars item.accent
-                    in
-                    div
-                        [ Events.onMouseEnter (handlers.onHover (Just item.id))
-                        , Attr.attribute "data-work-item" item.id
-                        , Attr.attribute "data-open"
-                            (if isOpen then
-                                "true"
 
-                             else
-                                "false"
-                            )
-                        , Attr.class
-                            ("relative z-10 box-squircle transition-[background-color,opacity] duration-200 "
-                                ++ (if isOpen then
-                                        "bg-[var(--tab-bg)]/65"
+                            rowOpacity =
+                                case activeStack of
+                                    Just _ ->
+                                        if isStackMatched || isOpen then
+                                            "1"
 
-                                    else
-                                        "bg-[var(--tab-bg)]/20"
-                                   )
-                            )
-                        , Attr.style "opacity"
-                            (if isDimmed then
-                                "0.45"
+                                        else
+                                            "0.34"
 
-                             else
-                                "1"
-                            )
-                        ]
-                        [ button
-                            [ Attr.type_ "button"
-                            , Events.onClick (handlers.onToggle item.id)
-                            , Attr.attribute "aria-expanded"
+                                    Nothing ->
+                                        if hasHover && not isHovered && not isOpen then
+                                            "0.45"
+
+                                        else
+                                            "1"
+
+                            isDimmed =
+                                rowOpacity /= "1"
+
+                            ( bg, fg ) =
+                                if isDimmed then
+                                    ( "var(--tab-bg)", "var(--tab-fg)" )
+
+                                else
+                                    ( accentBg, accentFg )
+
+                            dotBg =
+                                case item.accent of
+                                    AccentTab ->
+                                        "var(--tab-fg)"
+
+                                    _ ->
+                                        bg
+
+                            indexNum =
+                                String.padLeft 2 '0' (String.fromInt (projectIdx + 1))
+
+                            indexHighlighted =
+                                isHovered || isOpen || isStackMatched
+
+                            openWashAttr =
+                                if isOpen then
+                                    [ Attr.style "background-color" ("color-mix(in srgb, " ++ accentBg ++ " 7%, var(--tab-bg))") ]
+
+                                else
+                                    []
+
+                            clearStackButton =
+                                case ( isOpen, pinnedStack ) of
+                                    ( True, Just s ) ->
+                                        [ button
+                                            [ Attr.type_ "button"
+                                            , Attr.tabindex 0
+                                            , Attr.attribute "aria-label" ("Clear " ++ s ++ " stack filter")
+                                            , Events.stopPropagationOn "click" (Decode.succeed ( handlers.onToggleStack s, True ))
+                                            , Attr.class ("pill-squircle px-1.5 py-0.5 font-mono text-[10px] text-[var(--page-subtle)] hover:text-[var(--page-fg)] hover:bg-[var(--page-bg)]/60 cursor-pointer transition-colors duration-150 " ++ focusRing)
+                                            ]
+                                            [ text ("× " ++ s) ]
+                                        ]
+
+                                    _ ->
+                                        []
+                        in
+                        div
+                            ([ Events.onMouseEnter (handlers.onHover (Just item.id))
+                             , Attr.attribute "data-work-item" item.id
+                             , Attr.attribute "data-open"
                                 (if isOpen then
                                     "true"
 
                                  else
                                     "false"
                                 )
-                            , Attr.class ("w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer rounded-xs " ++ focusRing)
-                            ]
-                            [ div [ Attr.class "flex items-baseline gap-3 min-w-0" ]
-                                [ span
-                                    [ Attr.attribute "translate" "no"
-                                    , Attr.class "text-[14px] font-medium text-[var(--page-fg)] shrink-0 transition-colors duration-200"
-                                    ]
-                                    [ text item.name ]
-                                , span [ Attr.class "hidden sm:inline text-[13px] text-[var(--page-muted)] truncate transition-colors duration-200" ]
-                                    [ text item.summary ]
-                                ]
-                            , div [ Attr.class "flex items-center gap-2.5 shrink-0" ]
-                                [ bayerBadge item.tag bg fg
-                                , span [ Attr.class "font-mono text-xs text-[var(--page-subtle)] w-3 text-center" ]
-                                    [ text
-                                        (if isOpen then
-                                            "−"
+                             , Attr.class
+                                ("relative z-10 box-squircle transition-[background-color,opacity] duration-200"
+                                    ++ (if isOpen then
+                                            ""
 
-                                         else
-                                            "+"
-                                        )
-                                    ]
-                                ]
-                            ]
-                        , div
-                            [ Attr.class "work-drawer-body"
-                            , Attr.attribute "data-open"
-                                (if isOpen then
-                                    "true"
-
-                                 else
-                                    "false"
+                                        else
+                                            " bg-[var(--tab-bg)]/20"
+                                       )
                                 )
-                            ]
-                            [ div []
-                                [ div
-                                    [ Attr.class "px-3.5 pb-4 pt-1 space-y-3 cursor-pointer"
-                                    , Events.on "click"
-                                        (Decode.at [ "target", "tagName" ] Decode.string
-                                            |> Decode.andThen
-                                                (\tag ->
-                                                    if String.toUpper tag == "A" then
-                                                        Decode.fail "link click"
+                             , Attr.style "opacity" rowOpacity
+                             ]
+                                ++ openWashAttr
+                            )
+                            [ button
+                                [ Attr.type_ "button"
+                                , Events.onClick (handlers.onToggle item.id)
+                                , Attr.attribute "aria-expanded"
+                                    (if isOpen then
+                                        "true"
+
+                                     else
+                                        "false"
+                                    )
+                                , Attr.class ("w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer rounded-xs " ++ focusRing)
+                                ]
+                                [ div [ Attr.class "flex items-baseline gap-3 min-w-0" ]
+                                    [ div [ Attr.class "flex items-center gap-1.5 shrink-0" ]
+                                        ([ span
+                                            ([ Attr.class
+                                                ("hidden sm:inline-block font-mono text-[10px] tabular-nums w-4 shrink-0 transition-colors duration-200"
+                                                    ++ (if indexHighlighted then
+                                                            ""
+
+                                                        else
+                                                            " text-[var(--page-subtle)]/55"
+                                                       )
+                                                )
+                                             , Attr.attribute "aria-hidden" "true"
+                                             ]
+                                                ++ (if indexHighlighted then
+                                                        [ Attr.style "color" dotBg ]
 
                                                     else
-                                                        Decode.succeed (handlers.onToggle item.id)
-                                                )
-                                        )
-                                    ]
-                                    [ p [ Attr.class "text-[13px] leading-relaxed text-[var(--page-muted)] text-pretty" ]
-                                        [ text item.story ]
-                                    , ul [ Attr.class "space-y-1.5 text-[12.5px] leading-relaxed text-[var(--page-muted)]" ]
-                                        (List.map
-                                            (\line ->
-                                                li [ Attr.class "flex items-start gap-2" ]
-                                                    [ span [ Attr.class "font-mono text-[var(--page-subtle)] shrink-0 mt-px", Attr.attribute "aria-hidden" "true" ] [ text "·" ]
-                                                    , span [ Attr.class "text-pretty" ] [ text line ]
-                                                    ]
+                                                        []
+                                                   )
                                             )
-                                            item.highlights
-                                        )
-                                    , div [ Attr.class "pt-1 flex flex-wrap items-center justify-between gap-2" ]
-                                        [ div [ Attr.class "flex flex-wrap items-center gap-1.5" ]
-                                            (List.map
-                                                (\tech ->
-                                                    span [ Attr.class "box-squircle px-2 py-0.5 bg-[var(--page-bg)]/60 font-mono text-[10px] text-[var(--page-muted)]" ]
-                                                        [ text tech ]
-                                                )
-                                                item.stack
-                                            )
-                                        , div [ Attr.class "flex flex-wrap items-center gap-3 shrink-0" ]
-                                            ((case item.pageLink of
-                                                Just link ->
-                                                    [ a
-                                                        [ Attr.href (Route.toPath link.route)
-                                                        , onInternalLinkClick (handlers.onNavigate link.route)
-                                                        , Attr.tabindex
-                                                            (if isOpen then
-                                                                0
-
-                                                             else
-                                                                -1
-                                                            )
-                                                        , Attr.class ("font-mono text-[11px] text-[var(--page-fg)] hover:underline underline-offset-4 shrink-0 rounded-xs " ++ focusRing)
+                                            [ text indexNum ]
+                                         , span
+                                            [ Attr.attribute "translate" "no"
+                                            , Attr.class "work-title-glide text-[14px] font-medium text-[var(--page-fg)] shrink-0 transition-colors duration-200"
+                                            ]
+                                            [ text item.name ]
+                                         ]
+                                            ++ (if isStackMatched then
+                                                    [ span
+                                                        [ Attr.class "inline-block size-[5px] rounded-full shrink-0 transition-opacity duration-200"
+                                                        , Attr.style "background-color" dotBg
+                                                        , Attr.attribute "aria-hidden" "true"
                                                         ]
-                                                        [ text (link.label ++ " →") ]
+                                                        []
                                                     ]
 
-                                                Nothing ->
+                                                else
                                                     []
-                                             )
-                                                ++ [ a
-                                                        [ Attr.href item.url
-                                                        , Attr.target "_blank"
-                                                        , Attr.rel "noopener noreferrer"
-                                                        , Attr.tabindex
-                                                            (if isOpen then
-                                                                0
+                                               )
+                                        )
+                                    , span [ Attr.class "hidden sm:inline text-[13px] text-[var(--page-muted)] truncate transition-colors duration-200" ]
+                                        [ text item.summary ]
+                                    ]
+                                , div [ Attr.class "flex items-center gap-2.5 shrink-0" ]
+                                    [ bayerBadge item.tag bg fg
+                                    , viewPlusMinusIcon
+                                    ]
+                                ]
+                            , div
+                                [ Attr.class "work-drawer-body"
+                                , Attr.attribute "data-open"
+                                    (if isOpen then
+                                        "true"
 
-                                                             else
-                                                                -1
-                                                            )
-                                                        , Attr.class ("font-mono text-[11px] text-[var(--page-fg)] hover:underline underline-offset-4 shrink-0 rounded-xs " ++ focusRing)
-                                                        ]
-                                                        [ text (item.repo ++ " ↗") ]
-                                                   ]
+                                     else
+                                        "false"
+                                    )
+                                ]
+                                [ div []
+                                    [ div
+                                        [ Attr.class "px-3.5 pb-4 pt-1 space-y-3 cursor-pointer"
+                                        , Events.on "click"
+                                            (Decode.field "target" isInteractiveTarget
+                                                |> Decode.andThen
+                                                    (\interactive ->
+                                                        if interactive then
+                                                            Decode.fail "interactive click"
+
+                                                        else
+                                                            Decode.succeed (handlers.onToggle item.id)
+                                                    )
                                             )
+                                        ]
+                                        [ viewBayerHairline accentBg
+                                        , p
+                                            [ Attr.class "work-drawer-reveal text-[13px] leading-relaxed text-[var(--page-muted)] text-pretty"
+                                            , Attr.style "--stagger-i" "1"
+                                            ]
+                                            [ text item.story ]
+                                        , ul [ Attr.class "space-y-1.5 text-[12.5px] leading-relaxed text-[var(--page-muted)]" ]
+                                            (List.indexedMap
+                                                (\idx line ->
+                                                    li
+                                                        [ Attr.class "work-drawer-reveal flex items-start gap-2"
+                                                        , Attr.style "--stagger-i" (String.fromInt (idx + 2))
+                                                        ]
+                                                        [ span [ Attr.class "font-mono text-[var(--page-subtle)] shrink-0 mt-px", Attr.attribute "aria-hidden" "true" ] [ text "·" ]
+                                                        , span [ Attr.class "text-pretty" ] [ text line ]
+                                                        ]
+                                                )
+                                                item.highlights
+                                            )
+                                        , div
+                                            [ Attr.class "work-drawer-reveal pt-1 flex flex-wrap items-center justify-between gap-2"
+                                            , Attr.style "--stagger-i" (String.fromInt (2 + List.length item.highlights))
+                                            ]
+                                            [ div [ Attr.class "flex flex-wrap items-center gap-1.5" ]
+                                                (List.map
+                                                    (viewStackPill handlers isOpen item.accent ( accentBg, accentFg ) activeStack pinnedStack)
+                                                    item.stack
+                                                    ++ clearStackButton
+                                                )
+                                            , div [ Attr.class "flex flex-wrap items-center gap-3 shrink-0" ]
+                                                ((case item.pageLink of
+                                                    Just link ->
+                                                        [ a
+                                                            [ Attr.href (Route.toPath link.route)
+                                                            , onInternalLinkClick (handlers.onNavigate link.route)
+                                                            , Attr.tabindex
+                                                                (if isOpen then
+                                                                    0
+
+                                                                 else
+                                                                    -1
+                                                                )
+                                                            , Attr.class ("morph-link-btn inline-flex items-center gap-1 font-mono text-[11px] text-[var(--page-fg)] hover:underline underline-offset-4 shrink-0 rounded-xs " ++ focusRing)
+                                                            ]
+                                                            [ span [] [ text link.label ]
+                                                            , viewLinkArrow False
+                                                            ]
+                                                        ]
+
+                                                    Nothing ->
+                                                        []
+                                                 )
+                                                    ++ [ a
+                                                            [ Attr.href item.url
+                                                            , Attr.target "_blank"
+                                                            , Attr.rel "noopener noreferrer"
+                                                            , Attr.tabindex
+                                                                (if isOpen then
+                                                                    0
+
+                                                                else
+                                                                    -1
+                                                                )
+                                                            , Attr.class ("morph-link-btn inline-flex items-center gap-1 font-mono text-[11px] text-[var(--page-fg)] hover:underline underline-offset-4 shrink-0 rounded-xs " ++ focusRing)
+                                                            ]
+                                                            [ span [] [ text item.repo ]
+                                                            , viewLinkArrow True
+                                                            ]
+                                                       ]
+                                                )
+                                            ]
                                         ]
                                     ]
                                 ]
                             ]
+                    )
+                    projects
+            )
+        ]
+
+
+viewStackWhisper :
+    { a | onToggleStack : String -> msg }
+    -> Maybe String
+    -> Maybe String
+    -> Html msg
+viewStackWhisper handlers activeStack pinnedStack =
+    div
+        [ Attr.class "work-stack-whisper"
+        , Attr.attribute "data-visible"
+            (if activeStack /= Nothing then
+                "true"
+
+             else
+                "false"
+            )
+        ]
+        [ div [ Attr.class "overflow-hidden" ]
+            (case activeStack of
+                Just stackName ->
+                    let
+                        matchCount =
+                            List.length (List.filter (\p -> List.member stackName p.stack) projects)
+
+                        countText =
+                            String.fromInt matchCount ++ " / " ++ String.fromInt (List.length projects)
+                    in
+                    [ div [ Attr.class "pb-2 flex items-center justify-between gap-2" ]
+                        [ div [ Attr.class "flex items-center gap-2 min-w-0" ]
+                            [ bayerBadge stackName "var(--callout-note-bg)" "var(--callout-note-fg)"
+                            , span [ Attr.class "font-mono text-[10px] tabular-nums text-[var(--page-subtle)]" ]
+                                [ text countText ]
+                            ]
+                        , case pinnedStack of
+                            Just s ->
+                                button
+                                    [ Attr.type_ "button"
+                                    , Attr.attribute "aria-label" ("Clear " ++ s ++ " stack filter")
+                                    , Events.onClick (handlers.onToggleStack s)
+                                    , Attr.class ("pill-squircle px-2 py-0.5 font-mono text-[10px] text-[var(--page-subtle)] hover:text-[var(--page-fg)] hover:bg-[var(--tab-bg)]/60 cursor-pointer transition-colors duration-150 shrink-0 " ++ focusRing)
+                                    ]
+                                    [ text "× Clear" ]
+
+                            Nothing ->
+                                text ""
                         ]
-                )
-                projects
+                    ]
+
+                Nothing ->
+                    []
+            )
+        ]
+
+
+bayerRowThreshold : Int -> Float
+bayerRowThreshold x =
+    case modBy 4 x of
+        0 ->
+            0.125
+
+        1 ->
+            0.625
+
+        2 ->
+            0.375
+
+        _ ->
+            0.875
+
+
+isBayerHairlineLit : Int -> Bool
+isBayerHairlineLit x =
+    if x < 30 then
+        (toFloat (x + 1) / 31.0) >= bayerRowThreshold x
+
+    else if x < 90 then
+        True
+
+    else
+        let
+            mirroredX =
+                119 - x
+        in
+        (toFloat (mirroredX + 1) / 31.0) >= bayerRowThreshold mirroredX
+
+
+bayerHairlineSpans : List ( Int, Int )
+bayerHairlineSpans =
+    let
+        step x acc =
+            if isBayerHairlineLit x then
+                case acc of
+                    ( start, len ) :: rest ->
+                        if start + len == x then
+                            ( start, len + 1 ) :: rest
+
+                        else
+                            ( x, 1 ) :: acc
+
+                    [] ->
+                        [ ( x, 1 ) ]
+
+            else
+                acc
+    in
+    List.foldl step [] (List.range 0 119)
+        |> List.reverse
+
+
+viewBayerHairline : String -> Html msg
+viewBayerHairline accentBg =
+    svg
+        [ SvgAttr.viewBox "0 0 120 1"
+        , SvgAttr.preserveAspectRatio "none"
+        , Attr.attribute "shape-rendering" "crispEdges"
+        , SvgAttr.class "work-drawer-reveal block w-full h-px mb-2.5 opacity-45"
+        , Attr.style "--stagger-i" "0"
+        , Attr.style "color" accentBg
+        , Attr.attribute "aria-hidden" "true"
+        , Attr.attribute "focusable" "false"
+        ]
+        (List.map
+            (\( x, w ) ->
+                rect
+                    [ SvgAttr.x (String.fromInt x)
+                    , SvgAttr.y "0"
+                    , SvgAttr.width (String.fromInt w)
+                    , SvgAttr.height "1"
+                    , SvgAttr.fill "currentColor"
+                    ]
+                    []
+            )
+            bayerHairlineSpans
         )
+
+
+viewStackPill :
+    { a | onHoverStack : Maybe String -> msg, onToggleStack : String -> msg }
+    -> Bool
+    -> Accent
+    -> ( String, String )
+    -> Maybe String
+    -> Maybe String
+    -> String
+    -> Html msg
+viewStackPill handlers isOpen accent ( accentBg, accentFg ) activeStack pinnedStack tech =
+    let
+        isMatched =
+            activeStack == Just tech
+
+        isPinned =
+            pinnedStack == Just tech
+
+        stateAttrs =
+            if isMatched then
+                case accent of
+                    AccentTab ->
+                        [ Attr.class ("pill-squircle px-2 py-0.5 bg-[var(--tab-bg)] text-[var(--page-fg)] font-mono text-[10px] font-medium cursor-pointer transition-colors duration-150 " ++ focusRing) ]
+
+                    _ ->
+                        [ Attr.class ("pill-squircle px-2 py-0.5 font-mono text-[10px] font-medium cursor-pointer transition-colors duration-150 " ++ focusRing)
+                        , Attr.style "background-color" accentBg
+                        , Attr.style "color" accentFg
+                        ]
+
+            else
+                [ Attr.class ("pill-squircle px-2 py-0.5 bg-[var(--page-bg)]/60 text-[var(--page-muted)] hover:bg-[var(--tab-bg)] hover:text-[var(--page-fg)] font-mono text-[10px] cursor-pointer transition-colors duration-150 " ++ focusRing) ]
+    in
+    button
+        ([ Attr.type_ "button"
+         , Attr.tabindex
+            (if isOpen then
+                0
+
+             else
+                -1
+            )
+         , Attr.attribute "aria-pressed"
+            (if isPinned then
+                "true"
+
+             else
+                "false"
+            )
+         , Events.stopPropagationOn "click" (Decode.succeed ( handlers.onToggleStack tech, True ))
+         , Events.onMouseEnter (handlers.onHoverStack (Just tech))
+         , Events.onMouseLeave (handlers.onHoverStack Nothing)
+         ]
+            ++ stateAttrs
+        )
+        [ text tech ]
+
+
+viewPlusMinusIcon : Html msg
+viewPlusMinusIcon =
+    svg
+        [ SvgAttr.viewBox "0 0 12 12"
+        , SvgAttr.fill "none"
+        , SvgAttr.class "work-plus-icon w-3 h-3 text-[var(--page-subtle)] shrink-0 overflow-visible"
+        , Attr.attribute "aria-hidden" "true"
+        , Attr.attribute "focusable" "false"
+        ]
+        [ path
+            [ SvgAttr.d "M2.5 6H9.5"
+            , SvgAttr.stroke "currentColor"
+            , SvgAttr.strokeWidth "1.5"
+            , SvgAttr.strokeLinecap "round"
+            ]
+            []
+        , path
+            [ SvgAttr.d "M6 2.5V9.5"
+            , SvgAttr.stroke "currentColor"
+            , SvgAttr.strokeWidth "1.5"
+            , SvgAttr.strokeLinecap "round"
+            , SvgAttr.class "work-plus-v"
+            ]
+            []
+        ]
+
+
+viewLinkArrow : Bool -> Html msg
+viewLinkArrow isDiagonal =
+    svg
+        [ SvgAttr.viewBox "0 0 16 16"
+        , SvgAttr.fill "none"
+        , SvgAttr.class
+            ("size-3 shrink-0 overflow-visible"
+                ++ (if isDiagonal then
+                        " -rotate-45"
+
+                    else
+                        ""
+                   )
+            )
+        , Attr.attribute "aria-hidden" "true"
+        , Attr.attribute "focusable" "false"
+        ]
+        [ path
+            [ SvgAttr.d "M3.25 8H11.5"
+            , Attr.attribute "pathLength" "10"
+            , SvgAttr.stroke "currentColor"
+            , SvgAttr.strokeWidth "1.5"
+            , SvgAttr.strokeLinecap "round"
+            , SvgAttr.strokeLinejoin "round"
+            , SvgAttr.class "morph-link-shaft"
+            ]
+            []
+        , path
+            [ SvgAttr.d "M6.5 4.25L10.25 8L6.5 11.75"
+            , SvgAttr.stroke "currentColor"
+            , SvgAttr.strokeWidth "1.5"
+            , SvgAttr.strokeLinecap "round"
+            , SvgAttr.strokeLinejoin "round"
+            , SvgAttr.class "morph-link-head"
+            ]
+            []
+        ]
 
 
 bayerBadge : String -> String -> String -> Html msg
 bayerBadge label bgColor fgColor =
     span [ Attr.class "inline-flex items-stretch h-[20px] font-mono text-[10px] tracking-[0.06em] shrink-0" ]
         [ span
-            [ Attr.class "inline-flex items-center pl-2 pr-1.5 leading-none font-medium transition-colors duration-200"
+            [ Attr.class "work-badge-shimmer inline-flex items-center pl-2 pr-1.5 leading-none font-medium transition-colors duration-200"
             , Attr.style "background-color" bgColor
             , Attr.style "color" fgColor
             ]
             [ text label ]
         , span
-            [ Attr.class "inline-flex items-stretch transition-colors duration-200"
+            [ Attr.class "work-badge-tail inline-flex items-stretch transition-colors duration-200"
             , Attr.style "color" bgColor
             ]
             [ svg
