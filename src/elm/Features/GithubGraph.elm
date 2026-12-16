@@ -24,7 +24,7 @@ import Html.Events as Events
 import Http
 import Json.Decode as Decode
 import Process
-import Svg exposing (Svg, defs, g, path, pattern, rect, svg, text_)
+import Svg exposing (Svg, g, path, rect, svg, text_)
 import Svg.Attributes as SvgAttr
 import Svg.Events as SvgEvents
 import Svg.Lazy as SvgLazy
@@ -537,28 +537,6 @@ monthShort mm =
 
         _ ->
             ""
-
-
-formatDateIso : String -> String
-formatDateIso iso =
-    let
-        year =
-            String.slice 0 4 iso
-
-        month =
-            monthShort (String.slice 5 7 iso)
-
-        dayNum =
-            String.slice 8 10 iso
-                |> String.toInt
-                |> Maybe.map String.fromInt
-                |> Maybe.withDefault ""
-    in
-    if String.isEmpty month || String.isEmpty dayNum then
-        iso
-
-    else
-        month ++ " " ++ dayNum ++ ", " ++ year
 
 
 formatShortDate : String -> String

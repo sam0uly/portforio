@@ -45,6 +45,8 @@ type alias ViewConfig msg =
     , onToggleMotion : msg
     , theme : Theme
     , motionPlaying : Bool
+    , hoveredControl : Maybe Controls.HoverPill
+    , onHoverControl : Maybe Controls.HoverPill -> msg
     , currentYear : String
     , posts : List Blog.Post
     }
@@ -134,6 +136,8 @@ viewPageHeader config =
                 , Controls.viewBar
                     { theme = config.theme
                     , motionPlaying = config.motionPlaying
+                    , hoveredPill = config.hoveredControl
+                    , onHover = config.onHoverControl
                     , onToggleTheme = config.onToggleTheme
                     , onToggleMotion = config.onToggleMotion
                     }

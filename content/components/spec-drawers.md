@@ -68,7 +68,7 @@ function toggle(id: string) {
   <div class="relative space-y-1.5" @mouseleave="hover && (hover = { ...hover, id: '', visible: false })">
     <div
       aria-hidden="true"
-      class="pointer-events-none absolute inset-x-0 top-0 z-0 rounded-[14px] bg-zinc-800/60 transition-[transform,height,opacity] duration-200 ease-out"
+      class="pointer-events-none absolute inset-x-0 top-0 z-10 rounded-[14px] bg-zinc-800 transition-[transform,height,opacity] duration-200 ease-out"
       :style="{
         transform: `translate3d(0, ${hover?.top ?? 0}px, 0)`,
         height: `${hover?.height ?? 42}px`,
@@ -80,35 +80,37 @@ function toggle(id: string) {
       :key="item.id"
       @mouseenter="onEnter(item, $event)"
       :class="[
-        'relative z-10 rounded-[14px] transition-colors duration-200',
+        'relative rounded-[14px] transition-colors duration-200',
         openId === item.id ? 'bg-zinc-800/70' : 'bg-zinc-900/40',
       ]"
     >
-      <button type="button" @click="toggle(item.id)" class="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer">
-        <div class="flex items-baseline gap-3 min-w-0">
-          <span
-            :class="[
-              'text-sm font-medium shrink-0 transition-colors duration-200',
-              hover?.id && hover.id !== item.id && openId !== item.id ? 'text-zinc-500' : 'text-zinc-100',
-            ]"
-          >{{ item.name }}</span>
-          <span
-            :class="[
-              'text-xs truncate transition-colors duration-200',
-              hover?.id && hover.id !== item.id && openId !== item.id ? 'text-zinc-600' : 'text-zinc-400',
-            ]"
-          >{{ item.summary }}</span>
-        </div>
-        <span class="font-mono text-[10px] text-zinc-400">{{ openId === item.id ? '−' : '+' }}</span>
-      </button>
-      <div
-        class="grid transition-[grid-template-rows,opacity] duration-240 ease-out"
-        :style="{ gridTemplateRows: openId === item.id ? '1fr' : '0fr', opacity: openId === item.id ? 1 : 0 }"
-      >
-        <div class="overflow-hidden">
-          <p @click="toggle(item.id)" class="px-3.5 pb-3.5 pt-1 text-xs leading-relaxed text-zinc-400 cursor-pointer">
-            {{ item.story }}
-          </p>
+      <div class="relative z-20">
+        <button type="button" @click="toggle(item.id)" class="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer">
+          <div class="flex items-baseline gap-3 min-w-0">
+            <span
+              :class="[
+                'text-sm font-medium shrink-0 transition-colors duration-200',
+                hover?.id && hover.id !== item.id && openId !== item.id ? 'text-zinc-500' : 'text-zinc-100',
+              ]"
+            >{{ item.name }}</span>
+            <span
+              :class="[
+                'text-xs truncate transition-colors duration-200',
+                hover?.id && hover.id !== item.id && openId !== item.id ? 'text-zinc-600' : 'text-zinc-400',
+              ]"
+            >{{ item.summary }}</span>
+          </div>
+          <span class="font-mono text-[10px] text-zinc-400">{{ openId === item.id ? '−' : '+' }}</span>
+        </button>
+        <div
+          class="grid transition-[grid-template-rows,opacity] duration-240 ease-out"
+          :style="{ gridTemplateRows: openId === item.id ? '1fr' : '0fr', opacity: openId === item.id ? 1 : 0 }"
+        >
+          <div class="overflow-hidden">
+            <p @click="toggle(item.id)" class="px-3.5 pb-3.5 pt-1 text-xs leading-relaxed text-zinc-400 cursor-pointer">
+              {{ item.story }}
+            </p>
+          </div>
         </div>
       </div>
     </div>
@@ -167,7 +169,7 @@ export function SpecDrawers({ items }: { items: readonly DrawerItem[] }) {
     <div className="relative space-y-1.5" onMouseLeave={() => setHover((p) => (p ? { ...p, id: '', visible: false } : p))}>
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 z-0 rounded-[14px] bg-zinc-800/60 transition-[transform,height,opacity] duration-200 ease-out"
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 rounded-[14px] bg-zinc-800 transition-[transform,height,opacity] duration-200 ease-out"
         style={{
           transform: `translate3d(0, ${hover?.top ?? 0}px, 0)`,
           height: `${hover?.height ?? 42}px`,
@@ -181,25 +183,27 @@ export function SpecDrawers({ items }: { items: readonly DrawerItem[] }) {
           <div
             key={item.id}
             onMouseEnter={(e) => onEnter(item, e)}
-            className={`relative z-10 rounded-[14px] transition-colors duration-200 ${
+            className={`relative rounded-[14px] transition-colors duration-200 ${
               isOpen ? 'bg-zinc-800/70' : 'bg-zinc-900/40'
             }`}
           >
-            <button type="button" onClick={() => toggle(item.id)} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer">
-              <div className="flex items-baseline gap-3 min-w-0">
-                <span className={`text-sm font-medium shrink-0 transition-colors duration-200 ${dimmed ? 'text-zinc-500' : 'text-zinc-100'}`}>{item.name}</span>
-                <span className={`text-xs truncate transition-colors duration-200 ${dimmed ? 'text-zinc-600' : 'text-zinc-400'}`}>{item.summary}</span>
-              </div>
-              <span className="font-mono text-[10px] text-zinc-400">{isOpen ? '−' : '+'}</span>
-            </button>
-            <div
-              className="grid transition-[grid-template-rows,opacity] duration-240 ease-out"
-              style={{ gridTemplateRows: isOpen ? '1fr' : '0fr', opacity: isOpen ? 1 : 0 }}
-            >
-              <div className="overflow-hidden">
-                <p onClick={() => toggle(item.id)} className="px-3.5 pb-3.5 pt-1 text-xs leading-relaxed text-zinc-400 cursor-pointer">
-                  {item.story}
-                </p>
+            <div className="relative z-20">
+              <button type="button" onClick={() => toggle(item.id)} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer">
+                <div className="flex items-baseline gap-3 min-w-0">
+                  <span className={`text-sm font-medium shrink-0 transition-colors duration-200 ${dimmed ? 'text-zinc-500' : 'text-zinc-100'}`}>{item.name}</span>
+                  <span className={`text-xs truncate transition-colors duration-200 ${dimmed ? 'text-zinc-600' : 'text-zinc-400'}`}>{item.summary}</span>
+                </div>
+                <span className="font-mono text-[10px] text-zinc-400">{isOpen ? '−' : '+'}</span>
+              </button>
+              <div
+                className="grid transition-[grid-template-rows,opacity] duration-240 ease-out"
+                style={{ gridTemplateRows: isOpen ? '1fr' : '0fr', opacity: isOpen ? 1 : 0 }}
+              >
+                <div className="overflow-hidden">
+                  <p onClick={() => toggle(item.id)} className="px-3.5 pb-3.5 pt-1 text-xs leading-relaxed text-zinc-400 cursor-pointer">
+                    {item.story}
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -255,7 +259,7 @@ view : { onToggle : String -> msg, onHover : Maybe HoverRect -> msg } -> Maybe S
 view cfg openId hovered items =
     div [ Attr.class "relative space-y-1.5", Events.onMouseLeave (cfg.onHover Nothing) ]
         (div
-            [ Attr.class "pointer-events-none absolute inset-x-0 top-0 z-0 rounded-[14px] bg-zinc-800/60 transition-[transform,height,opacity] duration-200 ease-out"
+            [ Attr.class "pointer-events-none absolute inset-x-0 top-0 z-10 rounded-[14px] bg-zinc-800 transition-[transform,height,opacity] duration-200 ease-out"
             , Attr.style "transform" ("translate3d(0, " ++ String.fromFloat (Maybe.map .top hovered |> Maybe.withDefault 0) ++ "px, 0)")
             , Attr.style "height" (String.fromFloat (Maybe.map .height hovered |> Maybe.withDefault 42) ++ "px")
             , Attr.style "opacity" (if Maybe.map .visible hovered == Just True then "1" else "0")
@@ -267,10 +271,12 @@ view cfg openId hovered items =
                         isOpen =
                             openId == Just item.id
                     in
-                    div [ Events.on "mouseenter" (hoverDecoder item.id isOpen cfg.onHover), Attr.class "relative z-10 rounded-[14px] bg-zinc-900/40" ]
-                        [ button [ Attr.type_ "button", Events.onClick (cfg.onToggle item.id), Attr.class "w-full px-3.5 py-2.5 flex justify-between text-left" ]
-                            [ span [ Attr.class "text-sm font-medium text-zinc-100" ] [ text item.name ]
-                            , span [ Attr.class "font-mono text-xs text-zinc-400" ] [ text (if isOpen then "−" else "+") ]
+                    div [ Events.on "mouseenter" (hoverDecoder item.id isOpen cfg.onHover), Attr.class "relative rounded-[14px] bg-zinc-900/40" ]
+                        [ div [ Attr.class "relative z-20" ]
+                            [ button [ Attr.type_ "button", Events.onClick (cfg.onToggle item.id), Attr.class "w-full px-3.5 py-2.5 flex justify-between text-left" ]
+                                [ span [ Attr.class "text-sm font-medium text-zinc-100" ] [ text item.name ]
+                                , span [ Attr.class "font-mono text-xs text-zinc-400" ] [ text (if isOpen then "−" else "+") ]
+                                ]
                             ]
                         ]
                 )

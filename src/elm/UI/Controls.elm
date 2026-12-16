@@ -1,4 +1,4 @@
-module UI.Controls exposing (Config, viewBar, viewHomeBar)
+module UI.Controls exposing (Config, HoverPill, viewBar, viewHomeBar)
 
 import Data.Theme exposing (Theme(..))
 import Html exposing (Html, a, button, div, span, text)
@@ -9,12 +9,30 @@ import Svg exposing (circle, g, path, svg)
 import Svg.Attributes as SvgAttr
 
 
+type alias HoverPill =
+    { left : Float
+    , width : Float
+    , visible : Bool
+    , animate : Bool
+    }
+
+
 type alias Config msg =
     { theme : Theme
     , motionPlaying : Bool
+    , hoveredPill : Maybe HoverPill
+    , onHover : Maybe HoverPill -> msg
     , onToggleTheme : msg
     , onToggleMotion : msg
     }
+
+
+pillRectDecoder : (Maybe HoverPill -> msg) -> Decode.Decoder msg
+pillRectDecoder onHover =
+    Decode.map2
+        (\l w -> onHover (Just { left = l, width = w, visible = True, animate = False }))
+        (Decode.at [ "currentTarget", "offsetLeft" ] Decode.float)
+        (Decode.at [ "currentTarget", "offsetWidth" ] Decode.float)
 
 
 focusRing : String
@@ -43,7 +61,7 @@ onInternalLinkClick msg =
 
 viewBar : Config msg -> Html msg
 viewBar config =
-    viewGroup
+    viewGroup config
         [ viewThemeButton config
         , viewMotionButton config
         ]
@@ -51,25 +69,51 @@ viewBar config =
 
 viewHomeBar : Config msg -> { blogHref : String, onOpenBlog : msg } -> Html msg
 viewHomeBar config blogConfig =
-    viewGroup
+    viewGroup config
         [ viewThemeButton config
         , viewMotionButton config
-        , viewBlogButton blogConfig
+        , viewBlogButton config.onHover blogConfig
         ]
 
 
-viewGroup : List (Html msg) -> Html msg
-viewGroup children =
+viewGroup : Config msg -> List (Html msg) -> Html msg
+viewGroup config children =
+    let
+        ( left, width, visible ) =
+            case config.hoveredPill of
+                Just pill ->
+                    ( pill.left, pill.width, pill.visible )
+
+                Nothing ->
+                    ( 0, 0, False )
+
+        pillAnimClass =
+            if Maybe.map .animate config.hoveredPill == Just True then
+                "controls-slide-pill"
+
+            else
+                "controls-slide-pill-snap"
+    in
     div
         [ Attr.attribute "role" "group"
         , Attr.attribute "aria-label" "Site controls"
         , Attr.attribute "data-controls-bar" "true"
+        , Events.onMouseLeave (config.onHover Nothing)
         , Attr.class "relative inline-flex items-center gap-0.5 h-7 p-1 btn-squircle bg-[var(--surface-2)]"
         ]
         (div
             [ Attr.attribute "data-controls-pill" "true"
             , Attr.attribute "aria-hidden" "true"
-            , Attr.class "controls-slide-pill pointer-events-none absolute left-0 top-1 bottom-1 z-0 pill-squircle bg-[var(--tab-bg)]"
+            , Attr.class (pillAnimClass ++ " pointer-events-none absolute left-0 top-1 bottom-1 z-10 pill-squircle bg-[var(--tab-bg)]")
+            , Attr.style "transform" ("translate3d(" ++ String.fromFloat left ++ "px, 0, 0)")
+            , Attr.style "width" (String.fromFloat width ++ "px")
+            , Attr.style "opacity"
+                (if visible then
+                    "1"
+
+                 else
+                    "0"
+                )
             ]
             []
             :: children
@@ -91,14 +135,19 @@ viewThemeButton config =
         [ Attr.type_ "button"
         , Attr.attribute "data-controls-item" "true"
         , Events.onClick config.onToggleTheme
+        , Events.on "mouseenter" (pillRectDecoder config.onHover)
+        , Events.on "focus" (pillRectDecoder config.onHover)
+        , Events.on "blur" (Decode.succeed (config.onHover Nothing))
         , Attr.attribute "aria-label" labelText
         , Attr.title labelText
         , Attr.class
-            ("relative z-10 inline-flex items-center justify-center h-full px-1.5 pill-squircle text-[var(--page-subtle)] hover:text-[var(--page-fg)] transition-colors duration-150 cursor-pointer "
+            ("relative inline-flex items-center justify-center h-full px-1.5 pill-squircle text-[var(--page-subtle)] hover:text-[var(--page-fg)] transition-colors duration-150 cursor-pointer "
                 ++ focusRing
             )
         ]
-        [ viewThemeMorphIcon themeAttr ]
+        [ span [ Attr.class "relative z-20 inline-flex items-center justify-center" ]
+            [ viewThemeMorphIcon themeAttr ]
+        ]
 
 
 viewMotionButton : Config msg -> Html msg
@@ -122,6 +171,9 @@ viewMotionButton config =
         [ Attr.type_ "button"
         , Attr.attribute "data-controls-item" "true"
         , Events.onClick config.onToggleMotion
+        , Events.on "mouseenter" (pillRectDecoder config.onHover)
+        , Events.on "focus" (pillRectDecoder config.onHover)
+        , Events.on "blur" (Decode.succeed (config.onHover Nothing))
         , Attr.attribute "aria-pressed"
             (if config.motionPlaying then
                 "false"
@@ -132,54 +184,61 @@ viewMotionButton config =
         , Attr.attribute "aria-label" ariaLabel
         , Attr.title titleText
         , Attr.class
-            ("relative z-10 inline-flex items-center justify-center h-full px-1.5 pill-squircle transition-colors duration-150 cursor-pointer "
+            ("relative inline-flex items-center justify-center h-full px-1.5 pill-squircle transition-colors duration-150 cursor-pointer "
                 ++ stateClass
                 ++ " "
                 ++ focusRing
             )
         ]
-        [ viewMotionMorphIcon playingAttr ]
+        [ span [ Attr.class "relative z-20 inline-flex items-center justify-center" ]
+            [ viewMotionMorphIcon playingAttr ]
+        ]
 
 
-viewBlogButton : { blogHref : String, onOpenBlog : msg } -> Html msg
-viewBlogButton { blogHref, onOpenBlog } =
+viewBlogButton : (Maybe HoverPill -> msg) -> { blogHref : String, onOpenBlog : msg } -> Html msg
+viewBlogButton onHover { blogHref, onOpenBlog } =
     a
         [ Attr.href blogHref
         , Attr.attribute "data-controls-item" "true"
         , onInternalLinkClick onOpenBlog
+        , Events.on "mouseenter" (pillRectDecoder onHover)
+        , Events.on "focus" (pillRectDecoder onHover)
+        , Events.on "blur" (Decode.succeed (onHover Nothing))
         , Attr.attribute "translate" "no"
         , Attr.class
-            ("morph-blog-btn relative z-10 inline-flex items-center gap-1 h-full px-2 pill-squircle font-mono text-[11px] font-medium leading-none text-[var(--page-muted)] hover:text-[var(--page-fg)] transition-colors duration-150 "
+            ("morph-blog-btn relative inline-flex items-center gap-1 h-full px-2 pill-squircle font-mono text-[11px] font-medium leading-none text-[var(--page-muted)] hover:text-[var(--page-fg)] transition-colors duration-150 "
                 ++ focusRing
             )
         ]
-        [ span [] [ text "Blog" ]
-        , svg
-            [ SvgAttr.viewBox "0 0 16 16"
-            , SvgAttr.fill "none"
-            , SvgAttr.class "morph-blog-arrow size-3 shrink-0 overflow-visible"
-            , Attr.attribute "aria-hidden" "true"
-            , Attr.attribute "focusable" "false"
-            ]
-            [ path
-                [ SvgAttr.d "M3.25 8H11.5"
-                , Attr.attribute "pathLength" "10"
-                , SvgAttr.stroke "currentColor"
-                , SvgAttr.strokeWidth "1.5"
-                , SvgAttr.strokeLinecap "round"
-                , SvgAttr.strokeLinejoin "round"
-                , SvgAttr.class "morph-blog-shaft"
+        [ span [ Attr.class "relative z-20 inline-flex items-center gap-1" ]
+            [ span [] [ text "Blog" ]
+            , svg
+                [ SvgAttr.viewBox "0 0 16 16"
+                , SvgAttr.fill "none"
+                , SvgAttr.class "morph-blog-arrow size-3 shrink-0 overflow-visible"
+                , Attr.attribute "aria-hidden" "true"
+                , Attr.attribute "focusable" "false"
                 ]
-                []
-            , path
-                [ SvgAttr.d "M6.5 4.25L10.25 8L6.5 11.75"
-                , SvgAttr.stroke "currentColor"
-                , SvgAttr.strokeWidth "1.5"
-                , SvgAttr.strokeLinecap "round"
-                , SvgAttr.strokeLinejoin "round"
-                , SvgAttr.class "morph-blog-head"
+                [ path
+                    [ SvgAttr.d "M3.25 8H11.5"
+                    , Attr.attribute "pathLength" "10"
+                    , SvgAttr.stroke "currentColor"
+                    , SvgAttr.strokeWidth "1.5"
+                    , SvgAttr.strokeLinecap "round"
+                    , SvgAttr.strokeLinejoin "round"
+                    , SvgAttr.class "morph-blog-shaft"
+                    ]
+                    []
+                , path
+                    [ SvgAttr.d "M6.5 4.25L10.25 8L6.5 11.75"
+                    , SvgAttr.stroke "currentColor"
+                    , SvgAttr.strokeWidth "1.5"
+                    , SvgAttr.strokeLinecap "round"
+                    , SvgAttr.strokeLinejoin "round"
+                    , SvgAttr.class "morph-blog-head"
+                    ]
+                    []
                 ]
-                []
             ]
         ]
 

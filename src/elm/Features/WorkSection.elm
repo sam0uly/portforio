@@ -1,4 +1,4 @@
-module Features.WorkSection exposing (view)
+module Features.WorkSection exposing (HoverRect, view)
 
 import Data.Route as Route exposing (Route)
 import Html exposing (Html, a, button, div, li, p, span, text, ul)
@@ -9,11 +9,24 @@ import Svg exposing (path, rect, svg)
 import Svg.Attributes as SvgAttr
 
 
+type alias HoverRect =
+    { id : String
+    , top : Float
+    , height : Float
+    , visible : Bool
+    , animate : Bool
+    }
+
+
 type Accent
     = AccentNote
     | AccentTip
     | AccentWarn
-    | AccentTab
+    | AccentCoral
+    | AccentPink
+    | AccentSky
+    | AccentBlue
+    | AccentLime
 
 
 type alias WorkProject =
@@ -93,7 +106,7 @@ projects =
             ]
       , tag = "TUI"
       , stack = [ "Go", "Bubble Tea", "Lip Gloss" ]
-      , accent = AccentNote
+      , accent = AccentCoral
       , url = "https://github.com/sam0uly/bubbleMonitor"
       , pageLink = Nothing
       }
@@ -109,7 +122,7 @@ projects =
             ]
       , tag = "Charm"
       , stack = [ "Go", "Glamour", "Bubble Tea" ]
-      , accent = AccentTip
+      , accent = AccentPink
       , url = "https://github.com/sam0uly/mditor"
       , pageLink = Nothing
       }
@@ -125,7 +138,7 @@ projects =
             ]
       , tag = "Hyprland"
       , stack = [ "Hyprland", "AGS", "Linux" ]
-      , accent = AccentNote
+      , accent = AccentSky
       , url = "https://github.com/sam0uly/HyprLuna"
       , pageLink = Nothing
       }
@@ -141,7 +154,7 @@ projects =
             ]
       , tag = "NixOS"
       , stack = [ "Nix", "NixOS", "Niri" ]
-      , accent = AccentWarn
+      , accent = AccentBlue
       , url = "https://github.com/sam0uly/samouly-flake"
       , pageLink = Nothing
       }
@@ -157,7 +170,7 @@ projects =
             ]
       , tag = "Neovim"
       , stack = [ "Lua", "Neovim", "LSP" ]
-      , accent = AccentTab
+      , accent = AccentLime
       , url = "https://github.com/sam0uly/SamoulyVim"
       , pageLink = Nothing
       }
@@ -176,8 +189,20 @@ accentVars accent =
         AccentWarn ->
             ( "var(--callout-warn-bg)", "var(--callout-warn-fg)" )
 
-        AccentTab ->
-            ( "var(--tab-bg)", "var(--tab-fg)" )
+        AccentCoral ->
+            ( "var(--tag-coral-bg)", "var(--tag-coral-fg)" )
+
+        AccentPink ->
+            ( "var(--tag-pink-bg)", "var(--tag-pink-fg)" )
+
+        AccentSky ->
+            ( "var(--tag-sky-bg)", "var(--tag-sky-fg)" )
+
+        AccentBlue ->
+            ( "var(--tag-blue-bg)", "var(--tag-blue-fg)" )
+
+        AccentLime ->
+            ( "var(--tag-lime-bg)", "var(--tag-lime-fg)" )
 
 
 focusRing : String
@@ -222,22 +247,75 @@ isInteractiveTarget =
             )
 
 
+hoverRectDecoder : String -> (Maybe HoverRect -> msg) -> Decode.Decoder msg
+hoverRectDecoder id toMsg =
+    Decode.field "currentTarget"
+        (Decode.map2
+            (\t h ->
+                toMsg
+                    (Just
+                        { id = id
+                        , top = t
+                        , height = h
+                        , visible = True
+                        , animate = False
+                        }
+                    )
+            )
+            (Decode.field "offsetTop" Decode.float)
+            (Decode.field "offsetHeight" Decode.float)
+        )
+
+
 view :
     { onToggle : String -> msg
-    , onHover : Maybe String -> msg
+    , onHover : Maybe HoverRect -> msg
     , onNavigate : Route -> msg
     , onHoverStack : Maybe String -> msg
     , onToggleStack : String -> msg
     }
     -> Maybe String
-    -> Maybe String
+    -> Maybe HoverRect
     -> Maybe String
     -> Maybe String
     -> Html msg
-view handlers openId hoveredId activeStack pinnedStack =
+view handlers openId hoveredRect activeStack pinnedStack =
     let
+        hoveredId =
+            hoveredRect
+                |> Maybe.andThen
+                    (\r ->
+                        if r.visible then
+                            Just r.id
+
+                        else
+                            Nothing
+                    )
+
         hasHover =
             hoveredId /= Nothing
+
+        pillTop =
+            hoveredRect
+                |> Maybe.map .top
+                |> Maybe.withDefault 0
+
+        pillHeight =
+            hoveredRect
+                |> Maybe.map .height
+                |> Maybe.withDefault 0
+
+        isPillVisible =
+            Maybe.map .visible hoveredRect == Just True
+
+        pillClass =
+            (if Maybe.map .animate hoveredRect == Just True then
+                "work-slide-bg"
+
+             else
+                "work-slide-bg-snap"
+            )
+                ++ " pointer-events-none absolute inset-x-0 top-0 z-10 box-squircle bg-[var(--tab-bg)]"
     in
     div [ Attr.class "min-w-0" ]
         [ viewStackWhisper handlers activeStack pinnedStack
@@ -249,11 +327,20 @@ view handlers openId hoveredId activeStack pinnedStack =
             (div
                 [ Attr.id "work-slide-pill"
                 , Attr.attribute "aria-hidden" "true"
-                , Attr.class "work-slide-pill pointer-events-none absolute inset-x-0 top-0 z-0 box-squircle bg-[var(--tab-bg)]/55"
+                , Attr.class pillClass
+                , Attr.style "transform" ("translate3d(0, " ++ String.fromFloat pillTop ++ "px, 0)")
+                , Attr.style "height" (String.fromFloat pillHeight ++ "px")
+                , Attr.style "opacity"
+                    (if isPillVisible then
+                        "1"
+
+                     else
+                        "0"
+                    )
                 ]
                 []
-                :: List.indexedMap
-                    (\projectIdx item ->
+                :: List.map
+                    (\item ->
                         let
                             isOpen =
                                 openId == Just item.id
@@ -299,18 +386,7 @@ view handlers openId hoveredId activeStack pinnedStack =
                                     ( accentBg, accentFg )
 
                             dotBg =
-                                case item.accent of
-                                    AccentTab ->
-                                        "var(--tab-fg)"
-
-                                    _ ->
-                                        bg
-
-                            indexNum =
-                                String.padLeft 2 '0' (String.fromInt (projectIdx + 1))
-
-                            indexHighlighted =
-                                isHovered || isOpen || isStackMatched
+                                bg
 
                             openWashAttr =
                                 if isOpen then
@@ -336,7 +412,7 @@ view handlers openId hoveredId activeStack pinnedStack =
                                         []
                         in
                         div
-                            ([ Events.onMouseEnter (handlers.onHover (Just item.id))
+                            ([ Events.on "mouseenter" (hoverRectDecoder item.id handlers.onHover)
                              , Attr.attribute "data-work-item" item.id
                              , Attr.attribute "data-open"
                                 (if isOpen then
@@ -346,7 +422,7 @@ view handlers openId hoveredId activeStack pinnedStack =
                                     "false"
                                 )
                              , Attr.class
-                                ("relative z-10 box-squircle transition-[background-color,opacity] duration-200"
+                                ("relative box-squircle transition-[background-color] duration-200"
                                     ++ (if isOpen then
                                             ""
 
@@ -354,11 +430,14 @@ view handlers openId hoveredId activeStack pinnedStack =
                                             " bg-[var(--tab-bg)]/20"
                                        )
                                 )
-                             , Attr.style "opacity" rowOpacity
                              ]
                                 ++ openWashAttr
                             )
-                            [ button
+                            [ div
+                                [ Attr.class "relative z-20 transition-opacity duration-200"
+                                , Attr.style "opacity" rowOpacity
+                                ]
+                                [ button
                                 [ Attr.type_ "button"
                                 , Events.onClick (handlers.onToggle item.id)
                                 , Attr.attribute "aria-expanded"
@@ -372,33 +451,12 @@ view handlers openId hoveredId activeStack pinnedStack =
                                 ]
                                 [ div [ Attr.class "flex items-baseline gap-3 min-w-0" ]
                                     [ div [ Attr.class "flex items-center gap-1.5 shrink-0" ]
-                                        ([ span
-                                            ([ Attr.class
-                                                ("hidden sm:inline-block font-mono text-[10px] tabular-nums w-4 shrink-0 transition-colors duration-200"
-                                                    ++ (if indexHighlighted then
-                                                            ""
-
-                                                        else
-                                                            " text-[var(--page-subtle)]/55"
-                                                       )
-                                                )
-                                             , Attr.attribute "aria-hidden" "true"
-                                             ]
-                                                ++ (if indexHighlighted then
-                                                        [ Attr.style "color" dotBg ]
-
-                                                    else
-                                                        []
-                                                   )
-                                            )
-                                            [ text indexNum ]
-                                         , span
+                                        (span
                                             [ Attr.attribute "translate" "no"
                                             , Attr.class "work-title-glide text-[14px] font-medium text-[var(--page-fg)] shrink-0 transition-colors duration-200"
                                             ]
                                             [ text item.name ]
-                                         ]
-                                            ++ (if isStackMatched then
+                                            :: (if isStackMatched then
                                                     [ span
                                                         [ Attr.class "inline-block size-[5px] rounded-full shrink-0 transition-opacity duration-200"
                                                         , Attr.style "background-color" dotBg
@@ -469,7 +527,7 @@ view handlers openId hoveredId activeStack pinnedStack =
                                             ]
                                             [ div [ Attr.class "flex flex-wrap items-center gap-1.5" ]
                                                 (List.map
-                                                    (viewStackPill handlers isOpen item.accent ( accentBg, accentFg ) activeStack pinnedStack)
+                                                    (viewStackPill handlers isOpen ( accentBg, accentFg ) activeStack pinnedStack)
                                                     item.stack
                                                     ++ clearStackButton
                                                 )
@@ -514,6 +572,7 @@ view handlers openId hoveredId activeStack pinnedStack =
                                                             ]
                                                        ]
                                                 )
+                                            ]
                                             ]
                                         ]
                                     ]
@@ -663,13 +722,12 @@ viewBayerHairline accentBg =
 viewStackPill :
     { a | onHoverStack : Maybe String -> msg, onToggleStack : String -> msg }
     -> Bool
-    -> Accent
     -> ( String, String )
     -> Maybe String
     -> Maybe String
     -> String
     -> Html msg
-viewStackPill handlers isOpen accent ( accentBg, accentFg ) activeStack pinnedStack tech =
+viewStackPill handlers isOpen ( accentBg, accentFg ) activeStack pinnedStack tech =
     let
         isMatched =
             activeStack == Just tech
@@ -679,15 +737,10 @@ viewStackPill handlers isOpen accent ( accentBg, accentFg ) activeStack pinnedSt
 
         stateAttrs =
             if isMatched then
-                case accent of
-                    AccentTab ->
-                        [ Attr.class ("pill-squircle px-2 py-0.5 bg-[var(--tab-bg)] text-[var(--page-fg)] font-mono text-[10px] font-medium cursor-pointer transition-colors duration-150 " ++ focusRing) ]
-
-                    _ ->
-                        [ Attr.class ("pill-squircle px-2 py-0.5 font-mono text-[10px] font-medium cursor-pointer transition-colors duration-150 " ++ focusRing)
-                        , Attr.style "background-color" accentBg
-                        , Attr.style "color" accentFg
-                        ]
+                [ Attr.class ("pill-squircle px-2 py-0.5 font-mono text-[10px] font-medium cursor-pointer transition-colors duration-150 " ++ focusRing)
+                , Attr.style "background-color" accentBg
+                , Attr.style "color" accentFg
+                ]
 
             else
                 [ Attr.class ("pill-squircle px-2 py-0.5 bg-[var(--page-bg)]/60 text-[var(--page-muted)] hover:bg-[var(--tab-bg)] hover:text-[var(--page-fg)] font-mono text-[10px] cursor-pointer transition-colors duration-150 " ++ focusRing) ]

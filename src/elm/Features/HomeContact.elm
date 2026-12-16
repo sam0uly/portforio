@@ -1,10 +1,11 @@
-module Features.HomeContact exposing (Config, CopyState(..), CopyTarget(..), view)
+module Features.HomeContact exposing (Config, CopyState(..), CopyTarget(..), HoverPill, view)
 
 import Features.Blog as Blog
 import Html exposing (Html, a, button, div, p, span, text)
 import Html.Attributes as Attr
 import Html.Events as Events
-import Svg exposing (circle, g, path, rect, svg)
+import Json.Decode as Decode
+import Svg exposing (circle, path, rect, svg)
 import Svg.Attributes as SvgAttr
 
 
@@ -19,14 +20,25 @@ type CopyTarget
     | CopyTargetDiscord
 
 
+type alias HoverPill =
+    { id : String
+    , accent : String
+    , left : Float
+    , top : Float
+    , width : Float
+    , height : Float
+    , visible : Bool
+    , animate : Bool
+    }
+
+
 type alias Config msg =
     { copyState : CopyState
     , copyTarget : Maybe CopyTarget
-    , hoveredCard : Maybe String
-    , copyDissolve : Float
+    , hoveredPill : Maybe HoverPill
     , onCopyEmail : msg
     , onCopyDiscord : msg
-    , onHoverCard : Maybe String -> msg
+    , onHoverCard : Maybe HoverPill -> msg
     }
 
 
@@ -83,13 +95,6 @@ viewEmailBar config =
         isCopied =
             emailCopyState == CopySucceeded
 
-        emailDissolve =
-            if config.copyTarget == Just CopyTargetEmail then
-                config.copyDissolve
-
-            else
-                0.0
-
         railClass =
             if isCopied then
                 "pointer-events-none absolute inset-x-0 bottom-0 h-full og-grainient opacity-100 transition-[height,opacity] duration-250 ease-out"
@@ -125,8 +130,7 @@ viewEmailBar config =
                 "false"
             )
         ]
-        [ viewCopySurfaceOverlay emailDissolve
-        , div [ Attr.class "min-w-0 flex items-center gap-2.5" ]
+        [ div [ Attr.class "min-w-0 flex items-center gap-2.5" ]
             [ mailIcon
             , a
                 [ Attr.href ("mailto:" ++ emailAddress)
@@ -158,15 +162,86 @@ viewEmailBar config =
             [ span [ Attr.class railClass, Attr.attribute "aria-hidden" "true" ] []
             , span [ Attr.class "relative z-10 inline-flex items-center gap-1.5 leading-none" ]
                 [ Blog.viewCopyIcon isCopied
-                , span (Attr.class "inline-block" :: textBayerMaskStyles emailDissolve)
+                , span [ Attr.class "inline-block" ]
                     [ text labelText ]
                 ]
             ]
         ]
 
 
+pillRectDecoder : String -> String -> (Maybe HoverPill -> msg) -> Decode.Decoder msg
+pillRectDecoder id accentKey toMsg =
+    Decode.field "currentTarget"
+        (Decode.map4
+            (\l t w h ->
+                toMsg
+                    (Just
+                        { id = id
+                        , accent = accentKey
+                        , left = l
+                        , top = t
+                        , width = w
+                        , height = h
+                        , visible = True
+                        , animate = False
+                        }
+                    )
+            )
+            (Decode.field "offsetLeft" Decode.float)
+            (Decode.field "offsetTop" Decode.float)
+            (Decode.field "offsetWidth" Decode.float)
+            (Decode.field "offsetHeight" Decode.float)
+        )
+
+
+visibleHoverId : Maybe HoverPill -> Maybe String
+visibleHoverId maybePill =
+    maybePill
+        |> Maybe.andThen
+            (\p ->
+                if p.visible then
+                    Just p.id
+
+                else
+                    Nothing
+            )
+
+
 viewContactGrid : Config msg -> Html msg
 viewContactGrid config =
+    let
+        pillLeft =
+            config.hoveredPill
+                |> Maybe.map .left
+                |> Maybe.withDefault 0
+
+        pillTop =
+            config.hoveredPill
+                |> Maybe.map .top
+                |> Maybe.withDefault 0
+
+        pillWidth =
+            config.hoveredPill
+                |> Maybe.map .width
+                |> Maybe.withDefault 0
+
+        pillHeight =
+            config.hoveredPill
+                |> Maybe.map .height
+                |> Maybe.withDefault 0
+
+        isPillVisible =
+            Maybe.map .visible config.hoveredPill == Just True
+
+        pillClass =
+            (if Maybe.map .animate config.hoveredPill == Just True then
+                "contact-slide-pill"
+
+             else
+                "contact-slide-pill-snap"
+            )
+                ++ " pointer-events-none absolute left-0 top-0 z-10 box-squircle"
+    in
     div
         [ Attr.attribute "data-contact-grid" "true"
         , Events.onMouseLeave (config.onHoverCard Nothing)
@@ -175,7 +250,18 @@ viewContactGrid config =
         [ div
             [ Attr.id "contact-slide-pill"
             , Attr.attribute "aria-hidden" "true"
-            , Attr.class "contact-slide-pill pointer-events-none absolute left-0 top-0 z-0 box-squircle bg-[var(--tab-bg)]/55"
+            , Attr.class pillClass
+            , Attr.attribute "data-accent" (config.hoveredPill |> Maybe.map .accent |> Maybe.withDefault "tab")
+            , Attr.style "transform" ("translate3d(" ++ String.fromFloat pillLeft ++ "px, " ++ String.fromFloat pillTop ++ "px, 0)")
+            , Attr.style "width" (String.fromFloat pillWidth ++ "px")
+            , Attr.style "height" (String.fromFloat pillHeight ++ "px")
+            , Attr.style "opacity"
+                (if isPillVisible then
+                    "1"
+
+                 else
+                    "0"
+                )
             ]
             []
         , viewExternalCard config
@@ -216,8 +302,8 @@ viewContactGrid config =
             , note = "Where I build terminal tools"
             , href = "https://charm.land"
             , spanClass = "sm:col-span-3"
-            , accent = "var(--callout-warn-bg)"
-            , accentKey = "warn"
+            , accent = "#ff4fbf"
+            , accentKey = "charm"
             }
         ]
 
@@ -225,19 +311,26 @@ viewContactGrid config =
 viewExternalCard : Config msg -> ExternalCard -> Html msg
 viewExternalCard config card =
     let
+        hoveredId =
+            visibleHoverId config.hoveredPill
+
         isHovered =
-            config.hoveredCard == Just card.id
+            hoveredId == Just card.id
+
+        isDimmed =
+            hoveredId /= Nothing && not isHovered
     in
     a
         (Attr.href card.href
             :: Attr.target "_blank"
             :: Attr.rel "noopener noreferrer"
-            :: cardContainerAttrs config
+            :: cardContainerAttrs
                 { id = card.id
                 , spanClass = card.spanClass ++ " morph-link-btn"
                 , accentKey = card.accentKey
                 , isCopied = False
                 , copiedBg = Nothing
+                , onHoverCard = config.onHoverCard
                 }
         )
         (cardContents
@@ -245,10 +338,10 @@ viewExternalCard config card =
             , name = card.name
             , handle = card.handle
             , note = card.note
-            , noteAttrs = []
             , accent = card.accent
             , rightIndicator = externalArrowIcon
             , isActive = isHovered
+            , isDimmed = isDimmed
             }
         )
 
@@ -266,15 +359,14 @@ viewDiscordCard config =
         isDiscordCopied =
             discordCopyState == CopySucceeded
 
-        discordDissolve =
-            if config.copyTarget == Just CopyTargetDiscord then
-                config.copyDissolve
-
-            else
-                0.0
+        hoveredId =
+            visibleHoverId config.hoveredPill
 
         isHovered =
-            config.hoveredCard == Just "discord"
+            hoveredId == Just "discord"
+
+        isDimmed =
+            hoveredId /= Nothing && not isHovered && not isDiscordCopied
 
         noteText =
             case discordCopyState of
@@ -297,40 +389,39 @@ viewDiscordCard config =
                  else
                     "Copy Discord username o6.r"
                 )
-            :: cardContainerAttrs config
+            :: cardContainerAttrs
                 { id = "discord"
                 , spanClass = "sm:col-span-2 text-left cursor-pointer"
-                , accentKey = "tip"
+                , accentKey = "discord"
                 , isCopied = isDiscordCopied
-                , copiedBg = Just "color-mix(in srgb, var(--callout-tip-bg) 14%, var(--surface-2))"
+                , copiedBg = Just "color-mix(in srgb, #5865f2 16%, var(--surface-2))"
+                , onHoverCard = config.onHoverCard
                 }
         )
-        (viewCopySurfaceOverlay discordDissolve
-            :: cardContents
-                { id = "discord"
-                , name = "Discord"
-                , handle = discordUsername
-                , note = noteText
-                , noteAttrs = textBayerMaskStyles discordDissolve
-                , accent = "var(--callout-tip-bg)"
-                , rightIndicator = Blog.viewCopyIcon isDiscordCopied
-                , isActive = isHovered || isDiscordCopied
-                }
+        (cardContents
+            { id = "discord"
+            , name = "Discord"
+            , handle = discordUsername
+            , note = noteText
+            , accent = "#5865f2"
+            , rightIndicator = Blog.viewCopyIcon isDiscordCopied
+            , isActive = isHovered || isDiscordCopied
+            , isDimmed = isDimmed
+            }
         )
 
 
 cardContainerAttrs :
-    Config msg
-    -> { id : String, spanClass : String, accentKey : String, isCopied : Bool, copiedBg : Maybe String }
+    { id : String
+    , spanClass : String
+    , accentKey : String
+    , isCopied : Bool
+    , copiedBg : Maybe String
+    , onHoverCard : Maybe HoverPill -> msg
+    }
     -> List (Html.Attribute msg)
-cardContainerAttrs config opts =
+cardContainerAttrs opts =
     let
-        isHovered =
-            config.hoveredCard == Just opts.id
-
-        isDimmed =
-            config.hoveredCard /= Nothing && not isHovered && not opts.isCopied
-
         bgAttrs =
             case ( opts.isCopied, opts.copiedBg ) of
                 ( True, Just bg ) ->
@@ -349,20 +440,15 @@ cardContainerAttrs config opts =
     [ Attr.attribute "data-contact-item" opts.id
     , Attr.attribute "data-pill-accent" opts.accentKey
     , Attr.attribute "translate" "no"
-    , Events.onMouseEnter (config.onHoverCard (Just opts.id))
+    , Events.on "mouseenter" (pillRectDecoder opts.id opts.accentKey opts.onHoverCard)
+    , Events.on "focus" (pillRectDecoder opts.id opts.accentKey opts.onHoverCard)
+    , Events.on "blur" (Decode.succeed (opts.onHoverCard Nothing))
     , Attr.class
-        ("group relative z-10 overflow-hidden box-squircle px-3.5 py-2.5 flex flex-col gap-0.5 transition-[background-color,opacity] duration-200 "
+        ("group relative overflow-hidden box-squircle px-3.5 py-2.5 flex flex-col gap-0.5 transition-[background-color] duration-200 "
             ++ opts.spanClass
             ++ bgClass
             ++ " "
             ++ focusRing
-        )
-    , Attr.style "opacity"
-        (if isDimmed then
-            "0.48"
-
-         else
-            "1"
         )
     ]
         ++ bgAttrs
@@ -373,44 +459,38 @@ cardContents :
     , name : String
     , handle : String
     , note : String
-    , noteAttrs : List (Html.Attribute msg)
     , accent : String
     , rightIndicator : Html msg
     , isActive : Bool
+    , isDimmed : Bool
     }
     -> List (Html msg)
 cardContents card =
-    [ div [ Attr.class "w-full flex items-center justify-between gap-2 text-[var(--page-subtle)] group-hover:text-[var(--page-fg)] transition-colors duration-150" ]
-        [ div [ Attr.class "inline-flex items-center gap-1.5 min-w-0" ]
-            [ platformIcon card.id
-            , span [ Attr.class "text-[13.5px] font-medium text-[var(--page-fg)] truncate" ]
-                [ text card.name ]
-            ]
-        , card.rightIndicator
+    [ div
+        [ Attr.class "relative z-20 w-full flex flex-col gap-0.5 transition-opacity duration-200"
+        , Attr.style "opacity"
+            (if card.isDimmed then
+                "0.48"
+
+             else
+                "1"
+            )
         ]
-    , span [ Attr.class "font-mono text-[11px] text-[var(--page-subtle)] tabular-nums" ]
-        [ text card.handle ]
-    , span (Attr.class "text-[12px] text-[var(--page-muted)] mt-0.5 pr-4" :: card.noteAttrs)
-        [ text card.note ]
+        [ div [ Attr.class "w-full flex items-center justify-between gap-2 text-[var(--page-subtle)] group-hover:text-[var(--page-fg)] transition-colors duration-150" ]
+            [ div [ Attr.class "inline-flex items-center gap-1.5 min-w-0" ]
+                [ platformIcon card.id
+                , span [ Attr.class "text-[13.5px] font-medium text-[var(--page-fg)] truncate" ]
+                    [ text card.name ]
+                ]
+            , card.rightIndicator
+            ]
+        , span [ Attr.class "font-mono text-[11px] text-[var(--page-subtle)] tabular-nums" ]
+            [ text card.handle ]
+        , span [ Attr.class "text-[12px] text-[var(--page-muted)] mt-0.5 pr-4" ]
+            [ text card.note ]
+        ]
     , bayerCornerPip card.accent card.isActive
     ]
-
-
-viewCopySurfaceOverlay : Float -> Html msg
-viewCopySurfaceOverlay dissolve =
-    if dissolve > 0.01 then
-        div
-            ([ Attr.class "pointer-events-none absolute inset-0 rounded-[inherit]"
-             , Attr.attribute "aria-hidden" "true"
-             , Attr.style "background-color" "var(--callout-tip-bg)"
-             , Attr.style "opacity" (String.fromFloat (dissolve * 0.14))
-             ]
-                ++ textBayerMaskStyles (1.0 - dissolve)
-            )
-            []
-
-    else
-        text ""
 
 
 mailIcon : Html msg
@@ -418,48 +498,26 @@ mailIcon =
     svg
         [ SvgAttr.viewBox "0 0 16 16"
         , SvgAttr.fill "none"
-        , SvgAttr.class "size-[15px] shrink-0 overflow-visible text-[var(--page-subtle)]"
+        , SvgAttr.class "contact-icon-mail size-[15px] shrink-0 text-[var(--page-subtle)] transition-[color,transform] duration-200"
         , Attr.attribute "aria-hidden" "true"
         , Attr.attribute "focusable" "false"
         ]
         [ rect
             [ SvgAttr.x "1.75"
-            , SvgAttr.y "3"
+            , SvgAttr.y "3.25"
             , SvgAttr.width "12.5"
-            , SvgAttr.height "10"
+            , SvgAttr.height "9.5"
             , SvgAttr.rx "1.75"
             , SvgAttr.stroke "currentColor"
             , SvgAttr.strokeWidth "1.35"
             ]
             []
-        , g
-            [ SvgAttr.class "contact-mail-letter" ]
-            [ rect
-                [ SvgAttr.x "3.5"
-                , SvgAttr.y "4.5"
-                , SvgAttr.width "9"
-                , SvgAttr.height "6"
-                , SvgAttr.rx "0.75"
-                , SvgAttr.fill "var(--surface-2)"
-                , SvgAttr.stroke "currentColor"
-                , SvgAttr.strokeWidth "1.1"
-                ]
-                []
-            , path
-                [ SvgAttr.d "M5.25 6.5H10.75"
-                , SvgAttr.stroke "currentColor"
-                , SvgAttr.strokeWidth "1.1"
-                , SvgAttr.strokeLinecap "round"
-                ]
-                []
-            ]
         , path
-            [ SvgAttr.d "M2.5 4.25L8 8.5L13.5 4.25"
+            [ SvgAttr.d "M2.25 4.5L8 8.75L13.75 4.5"
             , SvgAttr.stroke "currentColor"
             , SvgAttr.strokeWidth "1.35"
             , SvgAttr.strokeLinecap "round"
             , SvgAttr.strokeLinejoin "round"
-            , SvgAttr.class "contact-mail-flap"
             ]
             []
         ]
@@ -616,7 +674,7 @@ bayerCornerPip accent isActive =
         , Attr.attribute "focusable" "false"
         , Attr.style "color" accent
         , SvgAttr.class
-            ("pointer-events-none absolute right-2 bottom-2 size-3 transition-opacity duration-200 "
+            ("pointer-events-none absolute right-2 bottom-2 z-20 size-3 transition-opacity duration-200 "
                 ++ (if isActive then
                         "opacity-100"
 
@@ -632,76 +690,4 @@ bayerCornerPip accent isActive =
         , pixel 0 3
         , pixel 2 3
         , pixel 3 3
-        ]
-
-
-bayer8Thresholds : List ( Int, Int, Float )
-bayer8Thresholds =
-    let
-        fract v =
-            v - toFloat (floor v)
-
-        bayer2 fx fy =
-            let
-                ax =
-                    toFloat (floor fx)
-
-                ay =
-                    toFloat (floor fy)
-            in
-            fract (ax * 0.5 + ay * ay * 0.75)
-
-        bayer4 fx fy =
-            bayer2 (0.5 * fx) (0.5 * fy) * 0.25 + bayer2 fx fy
-
-        bayer8 fx fy =
-            bayer4 (0.5 * fx) (0.5 * fy) * 0.25 + bayer2 fx fy
-    in
-    List.range 0 7
-        |> List.concatMap
-            (\y ->
-                List.range 0 7
-                    |> List.map (\x -> ( x, y, bayer8 (toFloat x) (toFloat y) ))
-            )
-
-
-textBayerMaskStyles : Float -> List (Html.Attribute msg)
-textBayerMaskStyles coverage =
-    if coverage <= 0.004 then
-        []
-
-    else if coverage >= 0.999 then
-        [ Attr.style "opacity" "0" ]
-
-    else
-        let
-            visibleRects =
-                bayer8Thresholds
-                    |> List.filterMap
-                        (\( x, y, thr ) ->
-                            if thr > coverage - 0.004 then
-                                Just
-                                    ("%3Crect x='"
-                                        ++ String.fromInt (x * 2)
-                                        ++ "' y='"
-                                        ++ String.fromInt (y * 2)
-                                        ++ "' width='2' height='2' fill='white'/%3E"
-                                    )
-
-                            else
-                                Nothing
-                        )
-                    |> String.concat
-
-            svgUri =
-                "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E"
-                    ++ visibleRects
-                    ++ "%3C/svg%3E\")"
-        in
-        [ Attr.style "-webkit-mask-image" svgUri
-        , Attr.style "mask-image" svgUri
-        , Attr.style "-webkit-mask-repeat" "repeat"
-        , Attr.style "mask-repeat" "repeat"
-        , Attr.style "-webkit-mask-size" "16px 16px"
-        , Attr.style "mask-size" "16px 16px"
         ]

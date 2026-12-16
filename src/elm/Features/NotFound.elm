@@ -14,7 +14,7 @@ import Data.Route exposing (Route(..))
 import Data.Theme exposing (Theme(..))
 import Effects.DitherDigits as DitherDigits
 import Effects.TocWingMorph as TocWingMorph
-import Html exposing (Html, a, button, code, div, h1, nav, p, section, span, text)
+import Html exposing (Html, a, code, div, h1, nav, p, section, span, text)
 import Html.Attributes as Attr
 import Html.Events as Events
 import Json.Decode as Decode
@@ -39,6 +39,8 @@ type alias ViewConfig msg =
     , onToggleMotion : msg
     , theme : Theme
     , motionPlaying : Bool
+    , hoveredControl : Maybe Controls.HoverPill
+    , onHoverControl : Maybe Controls.HoverPill -> msg
     , currentYear : String
     }
 
@@ -142,6 +144,8 @@ view config requestedPath model =
                     , Controls.viewBar
                         { theme = config.theme
                         , motionPlaying = config.motionPlaying
+                        , hoveredPill = config.hoveredControl
+                        , onHover = config.onHoverControl
                         , onToggleTheme = config.onToggleTheme
                         , onToggleMotion = config.onToggleMotion
                         }
@@ -182,6 +186,8 @@ viewDesktopEscapeWing config morphProgress tintStyle overlayHtml =
                 [ Controls.viewBar
                     { theme = config.theme
                     , motionPlaying = config.motionPlaying
+                    , hoveredPill = config.hoveredControl
+                    , onHover = config.onHoverControl
                     , onToggleTheme = config.onToggleTheme
                     , onToggleMotion = config.onToggleMotion
                     }

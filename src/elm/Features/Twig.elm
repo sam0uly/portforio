@@ -88,6 +88,8 @@ type alias ViewConfig msg =
     , onToggleMotion : msg
     , theme : Theme
     , motionPlaying : Bool
+    , hoveredControl : Maybe Controls.HoverPill
+    , onHoverControl : Maybe Controls.HoverPill -> msg
     , currentYear : String
     }
 
@@ -404,6 +406,8 @@ viewLandingHero config model =
                     [ Controls.viewBar
                         { theme = config.theme
                         , motionPlaying = config.motionPlaying
+                        , hoveredPill = config.hoveredControl
+                        , onHover = config.onHoverControl
                         , onToggleTheme = config.onToggleTheme
                         , onToggleMotion = config.onToggleMotion
                         }
@@ -450,13 +454,24 @@ viewLandingHero config model =
                     , text " binary."
                     ]
                 , div [ Attr.class "shrink-0 self-start sm:self-center w-44 sm:w-48 box-squircle bg-[#050505] light:bg-[#0e0e12] px-3.5 py-2.5 overflow-hidden" ]
-                    [ img
-                        [ Attr.src "/images/twig-logo.png"
-                        , Attr.alt "twig hand-drawn wordmark"
-                        , Attr.class "block w-full h-auto select-none pointer-events-none"
-                        , Attr.attribute "decoding" "async"
-                        ]
+                    [ Html.node "picture"
                         []
+                        [ Html.node "source"
+                            [ Attr.attribute "srcset" "/images/twig-logo.webp"
+                            , Attr.attribute "type" "image/webp"
+                            ]
+                            []
+                        , img
+                            [ Attr.src "/images/twig-logo.png"
+                            , Attr.alt "twig hand-drawn wordmark"
+                            , Attr.width 768
+                            , Attr.height 384
+                            , Attr.class "block w-full h-auto select-none pointer-events-none"
+                            , Attr.attribute "decoding" "async"
+                            , Attr.attribute "fetchpriority" "high"
+                            ]
+                            []
+                        ]
                     ]
                 ]
             , div [ Attr.class "relative box-squircle bg-[var(--code-bg)] overflow-hidden" ]
@@ -630,6 +645,8 @@ viewDocHeader config doc =
                 [ Controls.viewBar
                     { theme = config.theme
                     , motionPlaying = config.motionPlaying
+                    , hoveredPill = config.hoveredControl
+                    , onHover = config.onHoverControl
                     , onToggleTheme = config.onToggleTheme
                     , onToggleMotion = config.onToggleMotion
                     }

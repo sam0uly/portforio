@@ -492,21 +492,6 @@ decodeBlock =
             )
 
 
-uniqueTags : List Post -> List String
-uniqueTags postList =
-    postList
-        |> List.concatMap .tags
-        |> List.foldl
-            (\tag acc ->
-                if List.member tag acc then
-                    acc
-
-                else
-                    acc ++ [ tag ]
-            )
-            []
-
-
 matchesPost : String -> Maybe String -> Post -> Bool
 matchesPost rawQuery activeTag post =
     let
@@ -550,6 +535,8 @@ type alias ViewConfig msg =
     , onToggleMotion : msg
     , theme : Theme
     , motionPlaying : Bool
+    , hoveredControl : Maybe Controls.HoverPill
+    , onHoverControl : Maybe Controls.HoverPill -> msg
     , currentYear : String
     }
 
@@ -619,6 +606,8 @@ viewIndexHeader config =
                     [ Controls.viewBar
                         { theme = config.theme
                         , motionPlaying = config.motionPlaying
+                        , hoveredPill = config.hoveredControl
+                        , onHover = config.onHoverControl
                         , onToggleTheme = config.onToggleTheme
                         , onToggleMotion = config.onToggleMotion
                         }
@@ -714,88 +703,6 @@ formatCount shown total hasFilters =
 
     else
         String.fromInt shown ++ " " ++ noun
-
-
-viewFilterChip : ViewConfig msg -> String -> Maybe String -> Bool -> Html msg
-viewFilterChip config labelText maybeTag isActive =
-    button
-        [ Attr.type_ "button"
-        , Events.onClick (config.toMsg (SelectTag maybeTag))
-        , Attr.attribute "aria-pressed"
-            (if isActive then
-                "true"
-
-             else
-                "false"
-            )
-        , Attr.attribute "translate" "no"
-        , Attr.class
-            ("group inline-flex items-stretch min-h-8 sm:min-h-7 font-mono text-[11px] transition-opacity duration-150 "
-                ++ (if isActive then
-                        "opacity-100"
-
-                    else
-                        "opacity-55 hover:opacity-100"
-                   )
-                ++ " "
-                ++ focusRing
-            )
-        ]
-        [ span
-            [ Attr.class "inline-flex items-center pl-2 pr-1.5 leading-none"
-            , Attr.style "background-color"
-                (if isActive then
-                    "var(--page-fg)"
-
-                 else
-                    "var(--tab-bg)"
-                )
-            , Attr.style "color"
-                (if isActive then
-                    "var(--page-bg)"
-
-                 else
-                    "var(--tab-fg)"
-                )
-            ]
-            [ text labelText ]
-        , span
-            [ Attr.class "inline-flex items-stretch"
-            , Attr.style "color"
-                (if isActive then
-                    "var(--page-fg)"
-
-                 else
-                    "var(--tab-bg)"
-                )
-            ]
-            [ ditherTailSvg ]
-        ]
-
-
-viewDitherTagButton : ViewConfig msg -> String -> Html msg
-viewDitherTagButton config tag =
-    button
-        [ Attr.type_ "button"
-        , Events.onClick (config.toMsg (SelectTag (Just tag)))
-        , Attr.attribute "translate" "no"
-        , Attr.class
-            ("inline-flex items-stretch h-[20px] font-mono text-[10.5px] opacity-75 hover:opacity-100 transition-opacity duration-150 "
-                ++ focusRing
-            )
-        ]
-        [ span
-            [ Attr.class "inline-flex items-center pl-1.5 pr-1 leading-none"
-            , Attr.style "background-color" "var(--tab-bg)"
-            , Attr.style "color" "var(--tab-fg)"
-            ]
-            [ text tag ]
-        , span
-            [ Attr.class "inline-flex items-stretch"
-            , Attr.style "color" "var(--tab-bg)"
-            ]
-            [ ditherTailSvg ]
-        ]
 
 
 viewDitherTagStatic : String -> Html msg
@@ -950,6 +857,8 @@ viewPostHeader config post =
                 , Controls.viewBar
                     { theme = config.theme
                     , motionPlaying = config.motionPlaying
+                    , hoveredPill = config.hoveredControl
+                    , onHover = config.onHoverControl
                     , onToggleTheme = config.onToggleTheme
                     , onToggleMotion = config.onToggleMotion
                     }

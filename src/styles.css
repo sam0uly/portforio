@@ -56,6 +56,16 @@
   --callout-tip-fg: #0a2018;
   --callout-warn-bg: #ffc482;
   --callout-warn-fg: #261405;
+  --tag-coral-bg: #ff968a;
+  --tag-coral-fg: #2b0d09;
+  --tag-pink-bg: #ff99d6;
+  --tag-pink-fg: #2b0a1f;
+  --tag-sky-bg: #7cd4ff;
+  --tag-sky-fg: #071f2e;
+  --tag-blue-bg: #8faeff;
+  --tag-blue-fg: #0d1733;
+  --tag-lime-bg: #b6eb85;
+  --tag-lime-fg: #132607;
   --sheet-border: rgba(255, 255, 255, 0.1);
   --sheet-inset: 0 -1px 0 0 rgba(255, 255, 255, 0.08) inset;
   --sheet-outer-shadow: 0 -6px 18px rgba(0, 0, 0, 0.36), 0 14px 32px rgba(0, 0, 0, 0.54);
@@ -82,6 +92,16 @@
   --callout-tip-fg: #0c2c20;
   --callout-warn-bg: #ffcb8f;
   --callout-warn-fg: #331c06;
+  --tag-coral-bg: #ffa499;
+  --tag-coral-fg: #38120c;
+  --tag-pink-bg: #ffa6dc;
+  --tag-pink-fg: #380e29;
+  --tag-sky-bg: #8ad9ff;
+  --tag-sky-fg: #09293d;
+  --tag-blue-bg: #9cb8ff;
+  --tag-blue-fg: #122047;
+  --tag-lime-bg: #bfe896;
+  --tag-lime-fg: #1a330a;
   --sheet-border: rgba(14, 14, 18, 0.1);
   --sheet-inset: 0 -1px 0 0 rgba(255, 255, 255, 0.65) inset;
   --sheet-outer-shadow: 0 -6px 18px rgba(14, 14, 18, 0.09), 0 14px 28px rgba(14, 14, 18, 0.13);
@@ -141,6 +161,12 @@
   a:active,
   button:active {
     scale: 0.94;
+  }
+
+  [data-contact-item]:active,
+  [data-controls-item]:active,
+  [data-slide-item]:active {
+    scale: 1;
   }
 }
 
@@ -233,21 +259,17 @@
   will-change: opacity;
 }
 
-.work-slide-pill {
-  height: 0;
-  opacity: 0;
-  transition: opacity 150ms ease;
-  will-change: transform, opacity;
-}
-
 .controls-slide-pill {
-  opacity: 0;
-  width: 0;
   transition:
     transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
     width 220ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 150ms ease;
   will-change: transform, width, opacity;
+}
+
+.controls-slide-pill-snap {
+  transition: opacity 150ms ease;
+  will-change: opacity;
 }
 
 .work-drawer-body {
@@ -811,29 +833,47 @@
 }
 
 .contact-slide-pill {
-  width: 0;
-  height: 0;
-  opacity: 0;
+  background-color: var(--tab-bg);
   transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 220ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 150ms ease,
     background-color 260ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform, width, height, opacity;
 }
 
-.contact-slide-pill[data-accent="note"] {
-  background-color: color-mix(in srgb, var(--callout-note-bg) 14%, var(--tab-bg));
+.contact-slide-pill-snap {
+  background-color: var(--tab-bg);
+  transition:
+    opacity 150ms ease,
+    background-color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
 }
 
-.contact-slide-pill[data-accent="tip"] {
-  background-color: color-mix(in srgb, var(--callout-tip-bg) 14%, var(--tab-bg));
+.contact-slide-pill[data-accent="note"],
+.contact-slide-pill-snap[data-accent="note"] {
+  background-color: color-mix(in srgb, var(--callout-note-bg) 16%, var(--tab-bg));
 }
 
-.contact-slide-pill[data-accent="warn"] {
-  background-color: color-mix(in srgb, var(--callout-warn-bg) 14%, var(--tab-bg));
+.contact-slide-pill[data-accent="tip"],
+.contact-slide-pill-snap[data-accent="tip"] {
+  background-color: color-mix(in srgb, var(--callout-tip-bg) 16%, var(--tab-bg));
 }
 
-.contact-slide-pill[data-accent="tab"] {
-  background-color: color-mix(in srgb, var(--tab-bg) 62%, transparent);
+.contact-slide-pill[data-accent="tab"],
+.contact-slide-pill-snap[data-accent="tab"] {
+  background-color: var(--tab-bg);
+}
+
+.contact-slide-pill[data-accent="discord"],
+.contact-slide-pill-snap[data-accent="discord"] {
+  background-color: color-mix(in srgb, #5865f2 22%, var(--tab-bg));
+}
+
+.contact-slide-pill[data-accent="charm"],
+.contact-slide-pill-snap[data-accent="charm"] {
+  background-color: color-mix(in srgb, #ff4fbf 20%, var(--tab-bg));
 }
 
 .work-plus-v {
@@ -944,23 +984,16 @@
   opacity: 1;
 }
 
-.contact-mail-flap {
-  transform-origin: 8px 4.25px;
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+.contact-icon-mail {
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 150ms ease;
 }
 
-.contact-mail-letter {
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.contact-email-bar:hover .contact-mail-flap,
-.contact-email-bar[data-copied="true"] .contact-mail-flap {
-  transform: scaleY(-0.65);
-}
-
-.contact-email-bar:hover .contact-mail-letter,
-.contact-email-bar[data-copied="true"] .contact-mail-letter {
-  transform: translateY(-2.5px);
+.contact-email-bar:hover .contact-icon-mail,
+.contact-email-bar[data-copied="true"] .contact-icon-mail {
+  transform: translateY(-0.5px) rotate(-4deg);
+  color: var(--page-fg);
 }
 
 .contact-icon-github,

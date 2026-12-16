@@ -163,6 +163,8 @@ type alias ViewConfig msg =
     , prCoverage : Float
     , theme : Theme
     , motionPlaying : Bool
+    , hoveredControl : Maybe Controls.HoverPill
+    , onHoverControl : Maybe Controls.HoverPill -> msg
     , currentYear : String
     }
 
@@ -640,7 +642,7 @@ slideBgOverlay bgClass maybeRect =
     in
     div
         ([ Attr.attribute "aria-hidden" "true"
-         , Attr.class (animClass ++ " pointer-events-none absolute left-0 top-0 z-0 box-squircle " ++ bgClass)
+         , Attr.class (animClass ++ " pointer-events-none absolute left-0 top-0 z-10 box-squircle " ++ bgClass)
          ]
             ++ styles
         )
@@ -685,6 +687,8 @@ viewIndex config model =
                     , Controls.viewBar
                         { theme = config.theme
                         , motionPlaying = config.motionPlaying
+                        , hoveredPill = config.hoveredControl
+                        , onHover = config.onHoverControl
                         , onToggleTheme = config.onToggleTheme
                         , onToggleMotion = config.onToggleMotion
                         }
@@ -699,7 +703,7 @@ viewIndex config model =
             [ Attr.class "relative flex flex-wrap items-center gap-1.5"
             , Events.onMouseLeave (config.toMsg (HoverCategory Nothing))
             ]
-            (slideBgOverlay "bg-[var(--tab-bg)]/65" model.hoveredCat
+            (slideBgOverlay "bg-[var(--tab-bg)]" model.hoveredCat
                 :: categoryPill config.toMsg "All" Nothing (model.activeCategory == Nothing)
                 :: List.map
                     (\cat -> categoryPill config.toMsg cat (Just cat) (model.activeCategory == Just cat))
@@ -709,7 +713,7 @@ viewIndex config model =
             [ Attr.class "relative grid grid-cols-1 sm:grid-cols-2 gap-3.5"
             , Events.onMouseLeave (config.toMsg (HoverCard Nothing))
             ]
-            (slideBgOverlay "bg-[var(--tab-bg)]/70" model.hoveredCard
+            (slideBgOverlay "bg-[var(--tab-bg)]" model.hoveredCard
                 :: List.map (viewShowcaseCard config model) filtered
             )
         , viewUtilityBar config "/" "Portfolio" config.onBackHome
@@ -720,10 +724,11 @@ categoryPill : (Msg -> msg) -> String -> Maybe String -> Bool -> Html msg
 categoryPill toMsg label target isActive =
     button
         [ Attr.type_ "button"
+        , Attr.attribute "data-slide-item" "true"
         , Events.onClick (toMsg (SelectCategory target))
         , Events.on "mouseenter" (boxRectDecoder True (HoverCategory >> toMsg))
         , Attr.class
-            ("relative z-10 box-squircle px-3 py-1 font-mono text-[11px] cursor-pointer transition-colors duration-150 "
+            ("relative box-squircle px-3 py-1 font-mono text-[11px] cursor-pointer transition-colors duration-150 "
                 ++ (if isActive then
                         "bg-[var(--tab-bg)] text-[var(--page-fg)] font-medium"
 
@@ -734,21 +739,21 @@ categoryPill toMsg label target isActive =
                 ++ focusRing
             )
         ]
-        [ text label ]
+        [ span [ Attr.class "relative z-20" ] [ text label ] ]
 
 
 viewShowcaseCard : ViewConfig msg -> Model -> ComponentEntry -> Html msg
 viewShowcaseCard config model item =
     div
         [ Events.on "mouseenter" (boxRectDecoder True (HoverCard >> config.toMsg))
-        , Attr.class "group/card relative z-10 box-squircle bg-[var(--tab-bg)]/30 transition-colors duration-200 p-4 flex flex-col justify-between gap-4"
+        , Attr.class "group/card relative box-squircle bg-[var(--tab-bg)]/30 transition-colors duration-200 p-4 flex flex-col justify-between gap-4"
         ]
-        [ div [ Attr.class "group/preview box-squircle bg-[var(--page-bg)] min-h-[108px] px-4 py-5 flex items-center justify-center overflow-hidden" ]
+        [ div [ Attr.class "relative z-20 group/preview box-squircle bg-[var(--page-bg)] min-h-[108px] px-4 py-5 flex items-center justify-center overflow-hidden" ]
             [ viewMiniPreview config model item.preview ]
         , a
             [ Attr.href ("/components/" ++ Slug.toString item.slug)
             , onInternalLinkClick (config.onOpenComponent item.slug)
-            , Attr.class ("block space-y-1.5 rounded-xs " ++ focusRing)
+            , Attr.class ("relative z-20 block space-y-1.5 rounded-xs " ++ focusRing)
             ]
             [ div [ Attr.class "flex items-center justify-between gap-2" ]
                 [ h2 [ Attr.class "font-display font-semibold text-[15px] text-[var(--page-fg)] tracking-[-0.015em]" ]
@@ -780,6 +785,8 @@ viewDetail config model slug =
                     , Controls.viewBar
                         { theme = config.theme
                         , motionPlaying = config.motionPlaying
+                        , hoveredPill = config.hoveredControl
+                        , onHover = config.onHoverControl
                         , onToggleTheme = config.onToggleTheme
                         , onToggleMotion = config.onToggleMotion
                         }
@@ -843,6 +850,8 @@ viewDetail config model slug =
                             , Controls.viewBar
                                 { theme = config.theme
                                 , motionPlaying = config.motionPlaying
+                                , hoveredPill = config.hoveredControl
+                                , onHover = config.onHoverControl
                                 , onToggleTheme = config.onToggleTheme
                                 , onToggleMotion = config.onToggleMotion
                                 }
@@ -2082,7 +2091,7 @@ viewInteractivePreview config model kind =
                 [ Attr.class "relative w-full max-w-md space-y-1.5"
                 , Events.onMouseLeave (toMsg (HoverPreviewDrawer Nothing))
                 ]
-                (slideBgOverlay "bg-[var(--tab-bg)]/60" model.previewDrawerHover
+                (slideBgOverlay "bg-[var(--tab-bg)]" model.previewDrawerHover
                     :: List.map
                         (\d ->
                             let
@@ -2090,9 +2099,9 @@ viewInteractivePreview config model kind =
                                     model.previewDrawerOpen == Just d.id
                             in
                             div
-                                [ Events.on "mouseenter" (boxRectDecoder (not isOpen) (HoverPreviewDrawer >> toMsg))
+                                [ Events.on "mouseenter" (boxRectDecoder True (HoverPreviewDrawer >> toMsg))
                                 , Attr.class
-                                    ("relative z-10 box-squircle transition-[background-color,opacity] duration-200 "
+                                    ("relative box-squircle transition-[background-color,opacity] duration-200 "
                                         ++ (if isOpen then
                                                 "bg-[var(--tab-bg)]/75"
 
@@ -2101,44 +2110,46 @@ viewInteractivePreview config model kind =
                                            )
                                     )
                                 ]
-                                [ button
-                                    [ Attr.type_ "button"
-                                    , Events.onClick (toMsg (TogglePreviewDrawer d.id))
-                                    , Attr.class "w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer"
-                                    ]
-                                    [ div [ Attr.class "flex items-baseline gap-2.5 min-w-0" ]
-                                        [ span [ Attr.class "text-[13.5px] font-medium text-[var(--page-fg)] shrink-0" ] [ text d.name ]
-                                        , span [ Attr.class "text-[12px] text-[var(--page-muted)] truncate" ] [ text d.summary ]
+                                [ div [ Attr.class "relative z-20" ]
+                                    [ button
+                                        [ Attr.type_ "button"
+                                        , Events.onClick (toMsg (TogglePreviewDrawer d.id))
+                                        , Attr.class "w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer"
                                         ]
-                                    , div [ Attr.class "flex items-center gap-2 shrink-0" ]
-                                        [ bayerBadge d.tag "var(--callout-note-bg)" "var(--callout-note-fg)"
-                                        , span [ Attr.class "font-mono text-xs text-[var(--page-subtle)]" ]
-                                            [ text
-                                                (if isOpen then
-                                                    "−"
+                                        [ div [ Attr.class "flex items-baseline gap-2.5 min-w-0" ]
+                                            [ span [ Attr.class "text-[13.5px] font-medium text-[var(--page-fg)] shrink-0" ] [ text d.name ]
+                                            , span [ Attr.class "text-[12px] text-[var(--page-muted)] truncate" ] [ text d.summary ]
+                                            ]
+                                        , div [ Attr.class "flex items-center gap-2 shrink-0" ]
+                                            [ bayerBadge d.tag "var(--callout-note-bg)" "var(--callout-note-fg)"
+                                            , span [ Attr.class "font-mono text-xs text-[var(--page-subtle)]" ]
+                                                [ text
+                                                    (if isOpen then
+                                                        "−"
 
-                                                 else
-                                                    "+"
-                                                )
+                                                     else
+                                                        "+"
+                                                    )
+                                                ]
                                             ]
                                         ]
-                                    ]
-                                , div
-                                    [ Attr.class "work-drawer-body"
-                                    , Attr.attribute "data-open"
-                                        (if isOpen then
-                                            "true"
+                                    , div
+                                        [ Attr.class "work-drawer-body"
+                                        , Attr.attribute "data-open"
+                                            (if isOpen then
+                                                "true"
 
-                                         else
-                                            "false"
-                                        )
-                                    ]
-                                    [ div []
-                                        [ p
-                                            [ Attr.class "px-3.5 pb-3 pt-0.5 text-[12.5px] leading-relaxed text-[var(--page-muted)] cursor-pointer"
-                                            , Events.onClick (toMsg (TogglePreviewDrawer d.id))
+                                             else
+                                                "false"
+                                            )
+                                        ]
+                                        [ div []
+                                            [ p
+                                                [ Attr.class "px-3.5 pb-3 pt-0.5 text-[12.5px] leading-relaxed text-[var(--page-muted)] cursor-pointer"
+                                                , Events.onClick (toMsg (TogglePreviewDrawer d.id))
+                                                ]
+                                                [ text d.story ]
                                             ]
-                                            [ text d.story ]
                                         ]
                                     ]
                                 ]

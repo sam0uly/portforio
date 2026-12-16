@@ -108,14 +108,14 @@ type alias Model =
     , notFound : NotFound.Model
     , ogImages : OgImages.Model
     , openWorkId : Maybe String
-    , hoveredWork : Maybe String
+    , hoveredWork : Maybe WorkSection.HoverRect
     , hoveredWorkStack : Maybe String
     , pinnedWorkStack : Maybe String
     , githubGraph : GithubGraph.Model
     , copyState : HomeContact.CopyState
     , copyTarget : Maybe HomeContact.CopyTarget
-    , hoveredContact : Maybe String
-    , copyDissolveElapsed : Maybe Float
+    , hoveredContact : Maybe HomeContact.HoverPill
+    , hoveredControl : Maybe Controls.HoverPill
     , homeActiveSection : String
     , liveAnnouncement : String
     }
@@ -130,10 +130,11 @@ type Msg
     | NotFoundMsg NotFound.Msg
     | OgImagesMsg OgImages.Msg
     | ToggleWorkDrawer String
-    | HoverWorkDrawer (Maybe String)
+    | HoverWorkDrawer (Maybe WorkSection.HoverRect)
     | HoverWorkStack (Maybe String)
     | ToggleWorkStack String
-    | HoverContactCard (Maybe String)
+    | HoverContactCard (Maybe HomeContact.HoverPill)
+    | HoverControl (Maybe Controls.HoverPill)
     | HomeSectionChanged String
     | ScrollToHomeSection String
     | JumpToGoWork
@@ -472,7 +473,7 @@ init rawFlags url navKey =
       , copyState = HomeContact.CopyIdle
       , copyTarget = Nothing
       , hoveredContact = Nothing
-      , copyDissolveElapsed = Nothing
+      , hoveredControl = Nothing
       , homeActiveSection = "about"
       , liveAnnouncement = ""
       }
@@ -511,7 +512,6 @@ subscriptions model =
                 || TocWingMorph.isAnimating model.prWing
                 || (onHome && DitherTop.isAnimating model.ditherTop)
                 || (model.footerVisible && DitherFooter.isAnimating model.ditherFooter)
-                || (model.copyDissolveElapsed /= Nothing)
                 || (onDitherComponent && Components.isPreviewFooterAnimating model.components)
                 || (isNotFoundRoute model.route && NotFound.isAnimating model.notFound)
 
@@ -570,6 +570,24 @@ themeToString theme =
 
         Light ->
             "light"
+
+
+stepHoverPill : Bool -> Maybe { a | visible : Bool, animate : Bool } -> Maybe { a | visible : Bool, animate : Bool } -> Maybe { a | visible : Bool, animate : Bool }
+stepHoverPill prefersReducedMotion maybeNext current =
+    let
+        wasVisible =
+            Maybe.map .visible current == Just True
+    in
+    case maybeNext of
+        Just r ->
+            if r.visible then
+                Just { r | animate = wasVisible && not prefersReducedMotion }
+
+            else
+                Maybe.map (\prev -> { prev | visible = False, animate = False }) current
+
+        Nothing ->
+            Maybe.map (\prev -> { prev | visible = False, animate = False }) current
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
@@ -715,12 +733,15 @@ update msg model =
                     else
                         Just projectId
             in
-            ( { model | openWorkId = nextOpen }
+            ( { model
+                | openWorkId = nextOpen
+                , hoveredWork = Maybe.map (\r -> { r | visible = False, animate = False }) model.hoveredWork
+              }
             , Cmd.none
             )
 
-        HoverWorkDrawer maybeId ->
-            ( { model | hoveredWork = maybeId }
+        HoverWorkDrawer maybeNext ->
+            ( { model | hoveredWork = stepHoverPill model.flags.prefersReducedMotion maybeNext model.hoveredWork }
             , Cmd.none
             )
 
@@ -742,8 +763,13 @@ update msg model =
             , Cmd.none
             )
 
-        HoverContactCard maybeCard ->
-            ( { model | hoveredContact = maybeCard }
+        HoverContactCard maybeNext ->
+            ( { model | hoveredContact = stepHoverPill model.flags.prefersReducedMotion maybeNext model.hoveredContact }
+            , Cmd.none
+            )
+
+        HoverControl maybeNext ->
+            ( { model | hoveredControl = stepHoverPill model.flags.prefersReducedMotion maybeNext model.hoveredControl }
             , Cmd.none
             )
 
@@ -940,22 +966,6 @@ update msg model =
                 ditherTopActive =
                     model.route == Home && DitherTop.isAnimating model.ditherTop
 
-                nextCopyDissolve =
-                    case model.copyDissolveElapsed of
-                        Nothing ->
-                            Nothing
-
-                        Just elapsed ->
-                            let
-                                nextElapsed =
-                                    elapsed + min 50 dtMs
-                            in
-                            if nextElapsed >= 240.0 then
-                                Nothing
-
-                            else
-                                Just nextElapsed
-
                 ditherFooterInteractive =
                     model.footerVisible && DitherFooter.isAnimating model.ditherFooter
 
@@ -991,7 +1001,6 @@ update msg model =
                 , escapeWing = nextEscapeWing
                 , prWing = nextPrWing
                 , prWingOpen = shouldPrOpen
-                , copyDissolveElapsed = nextCopyDissolve
                 , ditherAccumMs = nextDitherAccum
                 , ditherTop =
                     if ditherTopActive then
@@ -1123,17 +1132,9 @@ update msg model =
 
                             _ ->
                                 "Email copied to clipboard."
-
-                    nextDissolve =
-                        if model.flags.prefersReducedMotion || not model.motionPlaying then
-                            Nothing
-
-                        else
-                            Just 0.0
                 in
                 ( { model
                     | copyState = HomeContact.CopySucceeded
-                    , copyDissolveElapsed = nextDissolve
                     , liveAnnouncement = announcement
                   }
                 , Process.sleep 2200 |> Task.perform (\_ -> ResetCopyState)
@@ -1157,7 +1158,7 @@ update msg model =
                 )
 
         ResetCopyState ->
-            ( { model | copyState = HomeContact.CopyIdle, copyTarget = Nothing, copyDissolveElapsed = Nothing }, Cmd.none )
+            ( { model | copyState = HomeContact.CopyIdle, copyTarget = Nothing }, Cmd.none )
 
 
 startNavigation : Bool -> Route -> Model -> ( Model, Cmd Msg )
@@ -1287,6 +1288,9 @@ startNavigation shouldPush target model =
                 , escapeWing = nextEscapeWing
                 , prWing = nextPrWing
                 , prWingOpen = nextPrOpen
+                , hoveredControl = Nothing
+                , hoveredWork = Nothing
+                , hoveredContact = Nothing
                 , liveAnnouncement = announcement
               }
             , Cmd.batch [ pushCmd, metaCmd, loadRouteCmd, resetScroll () ]
@@ -1301,6 +1305,9 @@ startNavigation shouldPush target model =
                 , escapeWing = nextEscapeWing
                 , prWing = nextPrWing
                 , prWingOpen = nextPrOpen
+                , hoveredControl = Nothing
+                , hoveredWork = Nothing
+                , hoveredContact = Nothing
                 , liveAnnouncement = announcement
               }
             , Cmd.batch [ pushCmd, metaCmd, loadRouteCmd ]
@@ -1312,27 +1319,8 @@ focusRing =
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--page-fg)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--page-bg)]"
 
 
-onInternalLinkClick : Msg -> Html.Attribute Msg
-onInternalLinkClick msg =
-    Events.preventDefaultOn "click"
-        (Decode.map4
-            (\ctrl meta shift alt ->
-                if ctrl || meta || shift || alt then
-                    Decode.fail "modifier click"
-
-                else
-                    Decode.succeed ( msg, True )
-            )
-            (Decode.field "ctrlKey" Decode.bool)
-            (Decode.field "metaKey" Decode.bool)
-            (Decode.field "shiftKey" Decode.bool)
-            (Decode.field "altKey" Decode.bool)
-            |> Decode.andThen identity
-        )
-
-
-makeBlogConfig : Theme -> Bool -> String -> { toMsg : Blog.Msg -> Msg, onBackHome : Msg, onOpenBlogIndex : Msg, onOpenPost : Slug -> Msg, onToggleTheme : Msg, onToggleMotion : Msg, theme : Theme, motionPlaying : Bool, currentYear : String }
-makeBlogConfig theme motionPlaying currentYear =
+makeBlogConfig : Theme -> Bool -> Maybe Controls.HoverPill -> String -> { toMsg : Blog.Msg -> Msg, onBackHome : Msg, onOpenBlogIndex : Msg, onOpenPost : Slug -> Msg, onToggleTheme : Msg, onToggleMotion : Msg, theme : Theme, motionPlaying : Bool, hoveredControl : Maybe Controls.HoverPill, onHoverControl : Maybe Controls.HoverPill -> Msg, currentYear : String }
+makeBlogConfig theme motionPlaying hoveredControl currentYear =
     { toMsg = BlogMsg
     , onBackHome = Navigate Home
     , onOpenBlogIndex = Navigate BlogIndex
@@ -1341,22 +1329,24 @@ makeBlogConfig theme motionPlaying currentYear =
     , onToggleMotion = ToggleMotion
     , theme = theme
     , motionPlaying = motionPlaying
+    , hoveredControl = hoveredControl
+    , onHoverControl = HoverControl
     , currentYear = currentYear
     }
 
 
-viewBlogIndexLazy : Theme -> Bool -> String -> Blog.Model -> Html Msg
-viewBlogIndexLazy theme motionPlaying currentYear blog =
-    Blog.viewIndex (makeBlogConfig theme motionPlaying currentYear) blog
+viewBlogIndexLazy : Theme -> Bool -> Maybe Controls.HoverPill -> String -> Blog.Model -> Html Msg
+viewBlogIndexLazy theme motionPlaying hoveredControl currentYear blog =
+    Blog.viewIndex (makeBlogConfig theme motionPlaying hoveredControl currentYear) blog
 
 
-viewBlogPostLazy : Theme -> Bool -> String -> Blog.Model -> Slug -> Html Msg
-viewBlogPostLazy theme motionPlaying currentYear blog slug =
-    Blog.viewPost (makeBlogConfig theme motionPlaying currentYear) blog slug
+viewBlogPostLazy : Theme -> Bool -> Maybe Controls.HoverPill -> String -> Blog.Model -> Slug -> Html Msg
+viewBlogPostLazy theme motionPlaying hoveredControl currentYear blog slug =
+    Blog.viewPost (makeBlogConfig theme motionPlaying hoveredControl currentYear) blog slug
 
 
-viewOgImagesLazy : Theme -> Bool -> String -> List Blog.Post -> OgImages.Model -> Html Msg
-viewOgImagesLazy theme motionPlaying currentYear posts ogModel =
+viewOgImagesLazy : Theme -> Bool -> Maybe Controls.HoverPill -> String -> List Blog.Post -> OgImages.Model -> Html Msg
+viewOgImagesLazy theme motionPlaying hoveredControl currentYear posts ogModel =
     OgImages.view
         { toMsg = OgImagesMsg
         , onBackHome = Navigate Home
@@ -1365,14 +1355,16 @@ viewOgImagesLazy theme motionPlaying currentYear posts ogModel =
         , onToggleMotion = ToggleMotion
         , theme = theme
         , motionPlaying = motionPlaying
+        , hoveredControl = hoveredControl
+        , onHoverControl = HoverControl
         , currentYear = currentYear
         , posts = posts
         }
         ogModel
 
 
-makeComponentsConfig : Theme -> Bool -> String -> GithubGraph.Model -> Bool -> Float -> Components.ViewConfig Msg
-makeComponentsConfig theme motionPlaying currentYear githubGraph prOpen prCoverage =
+makeComponentsConfig : Theme -> Bool -> Maybe Controls.HoverPill -> String -> GithubGraph.Model -> Bool -> Float -> Components.ViewConfig Msg
+makeComponentsConfig theme motionPlaying hoveredControl currentYear githubGraph prOpen prCoverage =
     { toMsg = ComponentsMsg
     , onBackHome = Navigate Home
     , onOpenComponentsIndex = Navigate ComponentsIndex
@@ -1387,24 +1379,26 @@ makeComponentsConfig theme motionPlaying currentYear githubGraph prOpen prCovera
     , prCoverage = prCoverage
     , theme = theme
     , motionPlaying = motionPlaying
+    , hoveredControl = hoveredControl
+    , onHoverControl = HoverControl
     , currentYear = currentYear
     }
 
 
-viewComponentsIndexLazy : Theme -> Bool -> String -> GithubGraph.Model -> Components.Model -> Html Msg
-viewComponentsIndexLazy theme motionPlaying currentYear githubGraph compModel =
-    Components.viewIndex (makeComponentsConfig theme motionPlaying currentYear githubGraph False 0) compModel
+viewComponentsIndexLazy : Theme -> Bool -> Maybe Controls.HoverPill -> String -> GithubGraph.Model -> Components.Model -> Html Msg
+viewComponentsIndexLazy theme motionPlaying hoveredControl currentYear githubGraph compModel =
+    Components.viewIndex (makeComponentsConfig theme motionPlaying hoveredControl currentYear githubGraph False 0) compModel
 
 
-viewComponentDetailLazy : Theme -> Bool -> String -> GithubGraph.Model -> Bool -> Float -> Components.Model -> Slug -> Html Msg
-viewComponentDetailLazy theme motionPlaying currentYear githubGraph prOpen prCoverage compModel slug =
-    Components.viewDetail (makeComponentsConfig theme motionPlaying currentYear githubGraph prOpen prCoverage) compModel slug
+viewComponentDetailLazy : Theme -> Bool -> Maybe Controls.HoverPill -> String -> GithubGraph.Model -> Bool -> Float -> Components.Model -> Slug -> Html Msg
+viewComponentDetailLazy theme motionPlaying hoveredControl currentYear githubGraph prOpen prCoverage compModel slug =
+    Components.viewDetail (makeComponentsConfig theme motionPlaying hoveredControl currentYear githubGraph prOpen prCoverage) compModel slug
 
 
 viewDesktopTocWingLazy : Bool -> Float -> Theme -> BayerMask.Model -> Blog.Model -> Maybe Slug -> Html Msg
 viewDesktopTocWingLazy wingMoving morphProgress theme bayerMask blog wingSlug =
     Blog.viewDesktopTocWing
-        (makeBlogConfig theme True "")
+        (makeBlogConfig theme True Nothing "")
         morphProgress
         (BayerMask.sheetTintColorStyle theme bayerMask)
         (if wingMoving then
@@ -1420,14 +1414,14 @@ viewDesktopTocWingLazy wingMoving morphProgress theme bayerMask blog wingSlug =
 viewMobileTocOverlayLazy : Theme -> BayerMask.Model -> Blog.Model -> Slug -> Html Msg
 viewMobileTocOverlayLazy theme bayerMask blog slug =
     Blog.viewMobileTocOverlay
-        (makeBlogConfig theme True "")
+        (makeBlogConfig theme True Nothing "")
         (BayerMask.sheetTintColorStyle theme bayerMask)
         blog
         slug
 
 
-makeTwigConfig : Theme -> Bool -> String -> Twig.ViewConfig Msg
-makeTwigConfig theme motionPlaying currentYear =
+makeTwigConfig : Theme -> Bool -> Maybe Controls.HoverPill -> String -> Twig.ViewConfig Msg
+makeTwigConfig theme motionPlaying hoveredControl currentYear =
     { toMsg = TwigMsg
     , onBackHome = Navigate Home
     , onOpenTwigLanding = Navigate TwigLanding
@@ -1442,24 +1436,26 @@ makeTwigConfig theme motionPlaying currentYear =
     , onToggleMotion = ToggleMotion
     , theme = theme
     , motionPlaying = motionPlaying
+    , hoveredControl = hoveredControl
+    , onHoverControl = HoverControl
     , currentYear = currentYear
     }
 
 
-viewTwigLandingLazy : Theme -> Bool -> String -> Twig.Model -> Html Msg
-viewTwigLandingLazy theme motionPlaying currentYear twigModel =
-    Twig.viewLanding (makeTwigConfig theme motionPlaying currentYear) twigModel
+viewTwigLandingLazy : Theme -> Bool -> Maybe Controls.HoverPill -> String -> Twig.Model -> Html Msg
+viewTwigLandingLazy theme motionPlaying hoveredControl currentYear twigModel =
+    Twig.viewLanding (makeTwigConfig theme motionPlaying hoveredControl currentYear) twigModel
 
 
-viewTwigDocLazy : Theme -> Bool -> String -> Twig.Model -> String -> Html Msg
-viewTwigDocLazy theme motionPlaying currentYear twigModel docSlug =
-    Twig.viewDocPage (makeTwigConfig theme motionPlaying currentYear) twigModel docSlug
+viewTwigDocLazy : Theme -> Bool -> Maybe Controls.HoverPill -> String -> Twig.Model -> String -> Html Msg
+viewTwigDocLazy theme motionPlaying hoveredControl currentYear twigModel docSlug =
+    Twig.viewDocPage (makeTwigConfig theme motionPlaying hoveredControl currentYear) twigModel docSlug
 
 
 viewDesktopTwigWingLazy : Bool -> Float -> Theme -> BayerMask.Model -> Twig.Model -> String -> Html Msg
 viewDesktopTwigWingLazy wingMoving morphProgress theme bayerMask twigModel docSlug =
     Twig.viewDesktopDocsWing
-        (makeTwigConfig theme True "")
+        (makeTwigConfig theme True Nothing "")
         morphProgress
         (BayerMask.sheetTintColorStyle theme bayerMask)
         (if wingMoving then
@@ -1475,7 +1471,7 @@ viewDesktopTwigWingLazy wingMoving morphProgress theme bayerMask twigModel docSl
 viewMobileTwigOverlayLazy : Theme -> BayerMask.Model -> Twig.Model -> String -> Html Msg
 viewMobileTwigOverlayLazy theme bayerMask twigModel docSlug =
     Twig.viewMobileDocsOverlay
-        (makeTwigConfig theme True "")
+        (makeTwigConfig theme True Nothing "")
         (BayerMask.sheetTintColorStyle theme bayerMask)
         twigModel
         docSlug
@@ -1498,22 +1494,24 @@ viewDesktopPrWingLazy wingMoving morphProgress theme bayerMask graphModel =
         graphModel
 
 
-makeNotFoundConfig : Theme -> Bool -> String -> NotFound.ViewConfig Msg
-makeNotFoundConfig theme motionPlaying currentYear =
+makeNotFoundConfig : Theme -> Bool -> Maybe Controls.HoverPill -> String -> NotFound.ViewConfig Msg
+makeNotFoundConfig theme motionPlaying hoveredControl currentYear =
     { toMsg = NotFoundMsg
     , onNavigate = Navigate
     , onToggleTheme = ToggleTheme
     , onToggleMotion = ToggleMotion
     , theme = theme
     , motionPlaying = motionPlaying
+    , hoveredControl = hoveredControl
+    , onHoverControl = HoverControl
     , currentYear = currentYear
     }
 
 
-viewDesktopEscapeWingLazy : Bool -> Float -> Theme -> Bool -> BayerMask.Model -> Html Msg
-viewDesktopEscapeWingLazy wingMoving morphProgress theme motionPlaying bayerMask =
+viewDesktopEscapeWingLazy : Bool -> Float -> Theme -> Bool -> Maybe Controls.HoverPill -> BayerMask.Model -> Html Msg
+viewDesktopEscapeWingLazy wingMoving morphProgress theme motionPlaying hoveredControl bayerMask =
     NotFound.viewDesktopEscapeWing
-        (makeNotFoundConfig theme motionPlaying "")
+        (makeNotFoundConfig theme motionPlaying hoveredControl "")
         morphProgress
         (BayerMask.sheetTintColorStyle theme bayerMask)
         (if wingMoving then
@@ -1657,7 +1655,7 @@ viewSheetBody model =
                                 model.lastTwigDocSlug
                   in
                   Lazy.lazy6 viewDesktopTwigWingLazy (TocWingMorph.isAnimating model.twigWing) (TocWingMorph.progress model.twigWing) model.theme model.bayerMask model.twig twigWingSlug
-                , Lazy.lazy5 viewDesktopEscapeWingLazy (TocWingMorph.isAnimating model.escapeWing) (TocWingMorph.progress model.escapeWing) model.theme model.motionPlaying model.bayerMask
+                , Lazy.lazy6 viewDesktopEscapeWingLazy (TocWingMorph.isAnimating model.escapeWing) (TocWingMorph.progress model.escapeWing) model.theme model.motionPlaying model.hoveredControl model.bayerMask
                 , Lazy.lazy5 viewDesktopPrWingLazy (TocWingMorph.isAnimating model.prWing) (TocWingMorph.progress model.prWing) model.theme model.bayerMask model.githubGraph
                 , div
                     ([ Attr.id "content-sheet"
@@ -1688,53 +1686,45 @@ viewSheetBody model =
 
                                                 Nothing ->
                                                     model.pinnedWorkStack
-
-                                        copyDissolve =
-                                            case model.copyDissolveElapsed of
-                                                Just elapsed ->
-                                                    clamp 0 1 (sin (pi * clamp 0 1 (elapsed / 240.0)))
-
-                                                Nothing ->
-                                                    0.0
                                     in
                                     div
                                         [ Attr.attribute "data-home-root" "true"
                                         , Attr.class "flex flex-col pointer-events-auto"
                                         ]
-                                        [ Lazy.lazy5 viewAbout (model.homeActiveSection == "about") model.flags.diveDepthMeters model.theme model.motionPlaying model.ditherTop
+                                        [ Lazy.lazy6 viewAbout (model.homeActiveSection == "about") model.flags.diveDepthMeters model.theme model.motionPlaying model.ditherTop model.hoveredControl
                                         , Lazy.lazy5 viewWork (model.homeActiveSection == "work") model.openWorkId model.hoveredWork activeWorkStack model.pinnedWorkStack
                                         , Lazy.lazy5 viewGithub (model.homeActiveSection == "github" || model.prWingOpen) model.theme prBtnDisplayOpen prBtnCoverage model.githubGraph
-                                        , Lazy.lazy5 viewContact (model.homeActiveSection == "contact") model.copyState model.copyTarget model.hoveredContact copyDissolve
+                                        , Lazy.lazy4 viewContact (model.homeActiveSection == "contact") model.copyState model.copyTarget model.hoveredContact
                                         ]
 
                                 BlogIndex ->
-                                    Lazy.lazy4 viewBlogIndexLazy model.theme model.motionPlaying model.flags.currentYear model.blog
+                                    Lazy.lazy5 viewBlogIndexLazy model.theme model.motionPlaying model.hoveredControl model.flags.currentYear model.blog
 
                                 BlogPost slug ->
-                                    Lazy.lazy5 viewBlogPostLazy model.theme model.motionPlaying model.flags.currentYear model.blog slug
+                                    Lazy.lazy6 viewBlogPostLazy model.theme model.motionPlaying model.hoveredControl model.flags.currentYear model.blog slug
 
                                 ComponentsIndex ->
-                                    Lazy.lazy5 viewComponentsIndexLazy model.theme model.motionPlaying model.flags.currentYear model.githubGraph model.components
+                                    Lazy.lazy6 viewComponentsIndexLazy model.theme model.motionPlaying model.hoveredControl model.flags.currentYear model.githubGraph model.components
 
                                 ComponentDetail slug ->
                                     let
                                         ( prBtnDisplayOpen, prBtnCoverage ) =
                                             prBtnDitherState model.prWing
                                     in
-                                    viewComponentDetailLazy model.theme model.motionPlaying model.flags.currentYear model.githubGraph prBtnDisplayOpen prBtnCoverage model.components slug
+                                    viewComponentDetailLazy model.theme model.motionPlaying model.hoveredControl model.flags.currentYear model.githubGraph prBtnDisplayOpen prBtnCoverage model.components slug
 
                                 OgImagesRoute ->
-                                    Lazy.lazy5 viewOgImagesLazy model.theme model.motionPlaying model.flags.currentYear model.blog.posts model.ogImages
+                                    Lazy.lazy6 viewOgImagesLazy model.theme model.motionPlaying model.hoveredControl model.flags.currentYear model.blog.posts model.ogImages
 
                                 TwigLanding ->
-                                    Lazy.lazy4 viewTwigLandingLazy model.theme model.motionPlaying model.flags.currentYear model.twig
+                                    Lazy.lazy5 viewTwigLandingLazy model.theme model.motionPlaying model.hoveredControl model.flags.currentYear model.twig
 
                                 TwigDocs maybeSlug ->
-                                    Lazy.lazy5 viewTwigDocLazy model.theme model.motionPlaying model.flags.currentYear model.twig (twigDocSlug maybeSlug)
+                                    Lazy.lazy6 viewTwigDocLazy model.theme model.motionPlaying model.hoveredControl model.flags.currentYear model.twig (twigDocSlug maybeSlug)
 
                                 NotFound requestedPath ->
                                     NotFound.view
-                                        (makeNotFoundConfig model.theme model.motionPlaying model.flags.currentYear)
+                                        (makeNotFoundConfig model.theme model.motionPlaying model.hoveredControl model.flags.currentYear)
                                         requestedPath
                                         model.notFound
                             ]
@@ -2004,8 +1994,8 @@ ditherCapSvg =
 -- 1. ABOUT
 
 
-viewAbout : Bool -> String -> Theme -> Bool -> DitherTop.Model -> Html Msg
-viewAbout isActive diveDepthMeters theme motionPlaying ditherTopModel =
+viewAbout : Bool -> String -> Theme -> Bool -> DitherTop.Model -> Maybe Controls.HoverPill -> Html Msg
+viewAbout isActive diveDepthMeters theme motionPlaying ditherTopModel hoveredControl =
     section
         [ Attr.id "about"
         , Attr.attribute "data-home-section" "about"
@@ -2021,6 +2011,8 @@ viewAbout isActive diveDepthMeters theme motionPlaying ditherTopModel =
                 [ Controls.viewHomeBar
                     { theme = theme
                     , motionPlaying = motionPlaying
+                    , hoveredPill = hoveredControl
+                    , onHover = HoverControl
                     , onToggleTheme = ToggleTheme
                     , onToggleMotion = ToggleMotion
                     }
@@ -2123,7 +2115,7 @@ viewAboutBio diveDepthMeters =
 -- 2. WORK
 
 
-viewWork : Bool -> Maybe String -> Maybe String -> Maybe String -> Maybe String -> Html Msg
+viewWork : Bool -> Maybe String -> Maybe WorkSection.HoverRect -> Maybe String -> Maybe String -> Html Msg
 viewWork isActive openWorkId hoveredWork activeStack pinnedStack =
     section
         [ Attr.id "work"
@@ -2187,8 +2179,8 @@ viewGithub isActive theme prBtnDisplayOpen prBtnCoverage graphModel =
 -- 4. CONTACT
 
 
-viewContact : Bool -> HomeContact.CopyState -> Maybe HomeContact.CopyTarget -> Maybe String -> Float -> Html Msg
-viewContact isActive copyState copyTarget hoveredCard copyDissolve =
+viewContact : Bool -> HomeContact.CopyState -> Maybe HomeContact.CopyTarget -> Maybe HomeContact.HoverPill -> Html Msg
+viewContact isActive copyState copyTarget hoveredPill =
     section
         [ Attr.id "contact"
         , Attr.attribute "data-home-section" "contact"
@@ -2199,8 +2191,7 @@ viewContact isActive copyState copyTarget hoveredCard copyDissolve =
         , HomeContact.view
             { copyState = copyState
             , copyTarget = copyTarget
-            , hoveredCard = hoveredCard
-            , copyDissolve = copyDissolve
+            , hoveredPill = hoveredPill
             , onCopyEmail = CopyEmail
             , onCopyDiscord = CopyDiscord
             , onHoverCard = HoverContactCard
