@@ -1,0 +1,99 @@
+version: "3"
+
+# .env is read here and injected into every command, so the Go server always
+# sees GH_STATS_TOKEN. `go run` does not load .env files on its own.
+dotenv: [".env"]
+
+vars:
+  VITE_PORT: "5173"
+  API_PORT: "8080"
+  VITE_BIN: ./node_modules/.bin/vite
+  TSC_BIN: ./node_modules/.bin/tsc
+  DIST_DIR: ./dist
+
+tasks:
+  default:
+    desc: List the available tasks
+    cmds:
+      - task --list
+
+  deps:
+    desc: Install frontend dependencies with bun (pass --frozen-lockfile for CI)
+    cmds:
+      - bun install {{.CLI_ARGS}}
+
+  dev:
+    desc: Run the Vite dev server on :5173 (proxies /api to the Go server)
+    preconditions:
+      - sh: test -x {{.VITE_BIN}}
+        msg: "node_modules is missing; run: task deps"
+      - sh: 'bash -c "! (exec 3<>/dev/tcp/127.0.0.1/{{.VITE_PORT}}) 2>/dev/null"'
+        msg: "port {{.VITE_PORT}} is already in use (another dev server? try: fuser -k {{.VITE_PORT}}/tcp)"
+    cmds:
+      - "{{.VITE_BIN}} --port {{.VITE_PORT}} --strictPort"
+
+  serve:
+    desc: Run the Go API and static server on :8080
+    cmds:
+      - PORT={{.API_PORT}} go run ./server
+
+  watch:
+    desc: Run Vite and the Go server together (open http://localhost:5173)
+    deps:
+      - dev
+      - serve
+
+  build:
+    desc: Build the production site into dist
+    cmds:
+      - task: build:site
+      - task: build:og
+
+  build:site:
+    desc: Compile Elm, CSS and prerendered pages with Vite
+    cmds:
+      - "{{.VITE_BIN}} build"
+
+  build:og:
+    desc: Regenerate the Open Graph images
+    cmds:
+      - node scripts/generateOgImages.mjs
+
+  preview:
+    desc: Serve the built dist directory with Vite
+    preconditions:
+      - sh: test -d {{.DIST_DIR}}
+        msg: "dist is missing; run: task build"
+    cmds:
+      - "{{.VITE_BIN}} preview --port {{.VITE_PORT}}"
+
+  check:
+    desc: Typecheck Elm, TypeScript and Go, then run the Go tests
+    cmds:
+      - task: check:elm
+      - task: check:ts
+      - task: check:go
+
+  check:elm:
+    desc: Compile the Elm entrypoint without emitting output
+    cmds:
+      - elm make src/elm/Main.elm --optimize --output=/dev/null
+
+  check:ts:
+    desc: Typecheck the TypeScript and Vite plugins
+    preconditions:
+      - sh: test -x {{.TSC_BIN}}
+        msg: "node_modules is missing; run: task deps"
+    cmds:
+      - "{{.TSC_BIN}} --noEmit"
+
+  check:go:
+    desc: Vet and test the Go server with the race detector
+    cmds:
+      - go vet ./...
+      - go test -race ./...
+
+  clean:
+    desc: Remove build output and the Elm cache
+    cmds:
+      - rm -rf {{.DIST_DIR}} elm-stuff

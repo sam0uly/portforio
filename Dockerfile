@@ -1,6 +1,11 @@
+FROM golang:1.27-alpine AS taskbin
+
+RUN CGO_ENABLED=0 go install github.com/go-task/task/v3/cmd/task@v3.54.0
+
 FROM node:22-bookworm-slim AS frontend
 
 COPY --from=oven/bun:1-debian /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=taskbin /go/bin/task /usr/local/bin/task
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates chromium \
@@ -11,8 +16,8 @@ ENV CHROME_PATH=/usr/bin/chromium
 
 WORKDIR /app
 
-COPY package.json bun.lock elm.json ./
-RUN bun install --frozen-lockfile
+COPY package.json bun.lock elm.json Taskfile.yml ./
+RUN task deps -- --frozen-lockfile
 
 COPY index.html vite.config.ts tsconfig.json ./
 COPY src ./src
@@ -20,7 +25,7 @@ COPY public ./public
 COPY content ./content
 COPY scripts ./scripts
 
-RUN bun run build
+RUN task build
 
 FROM golang:1.27-alpine AS backend
 
@@ -28,7 +33,9 @@ RUN apk add --no-cache ca-certificates
 
 WORKDIR /app
 
-COPY go.mod ./
+COPY go.mod go.sum ./
+RUN go mod download
+
 COPY server ./server
 
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /out/server ./server

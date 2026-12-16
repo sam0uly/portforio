@@ -15,16 +15,20 @@ Most of the visuals are GPU shaders: a Bayer 8x8 dithered avatar (`src/DitherTop
 
 ## Local development
 
-Requires `elm` and `bun`.
+Requires `elm`, `bun`, `go` and [Task](https://taskfile.dev).
 
 ```sh
-bun install
-bun run dev
+task deps    # install frontend dependencies
+task watch   # Vite on :5173 and the Go API on :8080
 ```
+
+Open <http://localhost:5173>. Vite proxies `/api` to the Go server, and Task
+loads `.env` for the Go process, so `GH_STATS_TOKEN` reaches the GitHub stats
+endpoint. Run `task --list` for every task.
 
 Typecheck and build:
 
 ```sh
-bun run check:elm
-bun run build
+task check
+task build
 ```

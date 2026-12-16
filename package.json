@@ -4,15 +4,16 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "serve": "go run ./server",
-    "build": "vite build && node scripts/generateOgImages.mjs",
-    "generate:og": "node scripts/generateOgImages.mjs",
-    "preview": "vite preview",
-    "check:elm": "elm make src/elm/Main.elm --optimize --output=/dev/null",
-    "check:ts": "tsc --noEmit",
-    "check:go": "go vet ./... && go test -race ./...",
-    "check": "bun run check:elm && bun run check:ts && bun run check:go"
+    "dev": "task dev",
+    "serve": "task serve",
+    "watch": "task watch",
+    "build": "task build",
+    "generate:og": "task build:og",
+    "preview": "task preview",
+    "check:elm": "task check:elm",
+    "check:ts": "task check:ts",
+    "check:go": "task check:go",
+    "check": "task check"
   },
   "devDependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
