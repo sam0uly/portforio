@@ -3,18 +3,20 @@ package main
 import (
 	"bytes"
 	"cmp"
-	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"charm.land/log/v2"
 )
 
 const defaultGitHubGraphQLEndpoint = "https://api.github.com/graphql"
@@ -61,12 +63,16 @@ type GitHubConfig struct {
 	CacheTTL        time.Duration
 	RefreshCooldown time.Duration
 	HTTPClient      *http.Client
-	Logger          *slog.Logger
+	Logger          *log.Logger
 }
 
 type cachedStatsPayload struct {
 	raw       []byte
+	br        []byte
 	gz        []byte
+	etagRaw   string
+	etagBr    string
+	etagGz    string
 	fetchedAt time.Time
 }
 
@@ -85,7 +91,7 @@ type GitHubStatsService struct {
 	cacheTTL        time.Duration
 	refreshCooldown time.Duration
 	client          *http.Client
-	logger          *slog.Logger
+	logger          *log.Logger
 
 	mu       sync.Mutex
 	cached   *cachedStatsPayload
@@ -116,7 +122,7 @@ func NewGitHubStatsService(cfg GitHubConfig) *GitHubStatsService {
 	}
 	logger := cfg.Logger
 	if logger == nil {
-		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+		logger = log.New(io.Discard)
 	}
 
 	return &GitHubStatsService{
@@ -162,18 +168,37 @@ func (s *GitHubStatsService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	enc := negotiateEncoding(r.Header.Get("Accept-Encoding"), len(payload.br) > 0, len(payload.gz) > 0)
+	body := payload.raw
+	etag := payload.etagRaw
+	contentEncoding := ""
+	switch enc {
+	case encBrotli:
+		body = payload.br
+		etag = payload.etagBr
+		contentEncoding = enc.contentEncoding()
+	case encGzip:
+		body = payload.gz
+		etag = payload.etagGz
+		contentEncoding = enc.contentEncoding()
+	}
+
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Vary", "Accept-Encoding")
+	w.Header().Set("ETag", etag)
 	w.Header().Set("X-Cache", cacheStatus)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-
-	body := payload.raw
-	if len(payload.gz) > 0 && acceptsGzip(r.Header.Get("Accept-Encoding")) {
-		w.Header().Set("Content-Encoding", "gzip")
-		body = payload.gz
+	if contentEncoding != "" {
+		w.Header().Set("Content-Encoding", contentEncoding)
 	}
 
+	if matchETag(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(body)
@@ -397,14 +422,29 @@ func (s *GitHubStatsService) fetchAndEncode(ctx context.Context) (*cachedStatsPa
 		return nil, fmt.Errorf("marshal stats json: %w", err)
 	}
 
-	gz, err := gzipBytes(raw)
+	var br []byte
+	if compressed, brErr := brotliBytes(raw, 6); brErr == nil && len(compressed) < len(raw) {
+		br = compressed
+	}
+
+	var gz []byte
+	compressedGz, err := gzipBytes(raw)
 	if err != nil {
 		return nil, fmt.Errorf("gzip stats json: %w", err)
 	}
+	if len(compressedGz) < len(raw) {
+		gz = compressedGz
+	}
+
+	sum := sha256.Sum256(raw)
 
 	return &cachedStatsPayload{
 		raw:       raw,
+		br:        br,
 		gz:        gz,
+		etagRaw:   encodingETag(sum, encIdentity),
+		etagBr:    encodingETag(sum, encBrotli),
+		etagGz:    encodingETag(sum, encGzip),
 		fetchedAt: now,
 	}, nil
 }
@@ -784,24 +824,4 @@ func (s *GitHubStatsService) fetchOrgRepos(ctx context.Context, orgLogin string)
 	}
 
 	return repos, nil
-}
-
-func gzipBytes(src []byte) ([]byte, error) {
-	var buf bytes.Buffer
-	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := zw.Write(src); err != nil {
-		_ = zw.Close()
-		return nil, err
-	}
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
-func acceptsGzip(acceptEncoding string) bool {
-	return strings.Contains(strings.ToLower(acceptEncoding), "gzip")
 }

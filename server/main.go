@@ -3,19 +3,18 @@ package main
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
 	"time"
+
+	"charm.land/log/v2"
 )
 
 func main() {
-	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-		Level: slog.LevelInfo,
-	}))
+	logger := newLogger()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -57,9 +56,14 @@ func main() {
 	mux.Handle("/api/github-stats", ghService)
 	mux.Handle("/", staticHandler)
 
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
+
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           mux,
+		Handler:           requestLogger(logger, mux),
+		Protocols:         protocols,
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      25 * time.Second,
 		IdleTimeout:       60 * time.Second,
@@ -67,7 +71,7 @@ func main() {
 
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("server listening", "addr", srv.Addr, "dist", distDir, "username", ghUsername)
+		banner("http://localhost:"+port, distDir, ghUsername, ghToken != "")
 		if serveErr := srv.ListenAndServe(); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
 			errCh <- serveErr
 		}
@@ -106,7 +110,7 @@ func firstNonEmptyEnv(keys ...string) string {
 	return ""
 }
 
-func envDurationOrDefault(key string, fallback time.Duration, logger *slog.Logger) time.Duration {
+func envDurationOrDefault(key string, fallback time.Duration, logger *log.Logger) time.Duration {
 	raw := strings.TrimSpace(os.Getenv(key))
 	if raw == "" {
 		return fallback

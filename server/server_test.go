@@ -9,24 +9,37 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/andybalholm/brotli"
 )
 
 func TestStaticHandler(t *testing.T) {
 	dir := t.TempDir()
+	htmlDoc := `<!doctype html><html><head><link rel="stylesheet" href="/assets/app-123.css"><script type="module" src="/assets/app-123.js"></script></head><body>home` + strings.Repeat(" ", 128) + `</body></html>`
+	precompressedBody := strings.Repeat("precompressed-brotli-payload-", 12)
+	precompressedBr, err := brotliBytes([]byte(precompressedBody), brotli.BestCompression)
+	if err != nil {
+		t.Fatalf("brotliBytes: %v", err)
+	}
+
 	files := map[string]string{
-		"index.html":          "<!doctype html><html><body>home</body></html>" + strings.Repeat(" ", 128),
-		"404.html":            "<!doctype html><html><body>not found</body></html>",
-		"blog/index.html":     "<!doctype html><html><body>blog</body></html>",
-		"assets/app-123.js":   "console.log('hello');" + strings.Repeat("a", 200),
-		"fonts/geist.woff2":   "wOF2binaryfontdata",
-		"robots.txt":          "User-agent: *\nAllow: /\n",
-		"images/avatar.png":   "pngbytes",
-		"blog-data/post.json": `{"ok":true}`,
+		"index.html":            htmlDoc,
+		"404.html":              "<!doctype html><html><body>not found</body></html>",
+		"blog/index.html":       "<!doctype html><html><body>blog</body></html>",
+		"assets/app-123.js":     "console.log('hello');" + strings.Repeat("a", 200),
+		"assets/app-123.css":    "body{color:#fff}" + strings.Repeat(" ", 128),
+		"fonts/geist.woff2":     "wOF2binaryfontdata",
+		"robots.txt":            "User-agent: *\nAllow: /\n",
+		"images/avatar.png":     "pngbytes",
+		"images/sam0-avatar.png": "avatarbytes",
+		"blog-data/post.json":   `{"ok":true}`,
+		"assets/sidecar.js":     precompressedBody,
 	}
 	for rel, content := range files {
 		full := filepath.Join(dir, filepath.FromSlash(rel))
@@ -36,6 +49,9 @@ func TestStaticHandler(t *testing.T) {
 		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
 			t.Fatalf("write %s: %v", rel, err)
 		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "assets", "sidecar.js.br"), precompressedBr, 0o644); err != nil {
+		t.Fatalf("write sidecar.br: %v", err)
 	}
 
 	h, err := NewStaticHandler(dir, nil)
@@ -183,6 +199,94 @@ func TestStaticHandler(t *testing.T) {
 			t.Fatalf("status = %d, want 304", secondRec.Code)
 		}
 	})
+
+	t.Run("prefers brotli over gzip and sets distinct ETag, Link preloads, and Content-Length", func(t *testing.T) {
+		brReq := httptest.NewRequest(http.MethodGet, "/", nil)
+		brReq.Header.Set("Accept-Encoding", "gzip, deflate, br")
+		brRec := httptest.NewRecorder()
+		h.ServeHTTP(brRec, brReq)
+		if brRec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", brRec.Code)
+		}
+		if got := brRec.Header().Get("Content-Encoding"); got != "br" {
+			t.Fatalf("Content-Encoding = %q, want br", got)
+		}
+		if got := brRec.Header().Get("Vary"); !strings.Contains(got, "Accept-Encoding") {
+			t.Fatalf("Vary = %q, want Accept-Encoding", got)
+		}
+		if got := brRec.Header().Get("Content-Length"); got != strconv.Itoa(brRec.Body.Len()) {
+			t.Fatalf("Content-Length = %q, want %d", got, brRec.Body.Len())
+		}
+		links := strings.Join(brRec.Header().Values("Link"), "\n")
+		if !strings.Contains(links, "</assets/app-123.css>; rel=preload; as=style") ||
+			!strings.Contains(links, "</assets/app-123.js>; rel=modulepreload") ||
+			!strings.Contains(links, "</images/sam0-avatar.png>; rel=preload; as=image; crossorigin; fetchpriority=high") {
+			t.Fatalf("missing expected Link preload headers:\n%s", links)
+		}
+
+		decoded, brErr := io.ReadAll(brotli.NewReader(brRec.Body))
+		if brErr != nil {
+			t.Fatalf("brotli decode: %v", brErr)
+		}
+		if !strings.Contains(string(decoded), "home") {
+			t.Fatalf("decoded body %q missing home", string(decoded))
+		}
+
+		rawReq := httptest.NewRequest(http.MethodGet, "/", nil)
+		rawRec := httptest.NewRecorder()
+		h.ServeHTTP(rawRec, rawReq)
+		if brRec.Header().Get("ETag") == rawRec.Header().Get("ETag") {
+			t.Fatalf("expected distinct ETags for br (%q) and raw (%q)", brRec.Header().Get("ETag"), rawRec.Header().Get("ETag"))
+		}
+
+		condReq := httptest.NewRequest(http.MethodGet, "/", nil)
+		condReq.Header.Set("Accept-Encoding", "br")
+		condReq.Header.Set("If-None-Match", brRec.Header().Get("ETag"))
+		condRec := httptest.NewRecorder()
+		h.ServeHTTP(condRec, condReq)
+		if condRec.Code != http.StatusNotModified {
+			t.Fatalf("conditional br status = %d, want 304", condRec.Code)
+		}
+	})
+
+	t.Run("respects RFC 9110 q=0 negotiation", func(t *testing.T) {
+		gzOnlyReq := httptest.NewRequest(http.MethodGet, "/assets/app-123.js", nil)
+		gzOnlyReq.Header.Set("Accept-Encoding", "br;q=0, gzip;q=0.9")
+		gzOnlyRec := httptest.NewRecorder()
+		h.ServeHTTP(gzOnlyRec, gzOnlyReq)
+		if got := gzOnlyRec.Header().Get("Content-Encoding"); got != "gzip" {
+			t.Fatalf("Content-Encoding = %q, want gzip", got)
+		}
+
+		noneReq := httptest.NewRequest(http.MethodGet, "/assets/app-123.js", nil)
+		noneReq.Header.Set("Accept-Encoding", "br;q=0, gzip;q=0")
+		noneRec := httptest.NewRecorder()
+		h.ServeHTTP(noneRec, noneReq)
+		if got := noneRec.Header().Get("Content-Encoding"); got != "" {
+			t.Fatalf("Content-Encoding = %q, want empty", got)
+		}
+	})
+
+	t.Run("loads precompressed .br sidecar and hides raw .br URL", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/assets/sidecar.js", nil)
+		req.Header.Set("Accept-Encoding", "br, gzip")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Encoding") != "br" {
+			t.Fatalf("sidecar status=%d enc=%q", rec.Code, rec.Header().Get("Content-Encoding"))
+		}
+		decoded, brErr := io.ReadAll(brotli.NewReader(rec.Body))
+		if brErr != nil || string(decoded) != precompressedBody {
+			t.Fatalf("sidecar decode mismatch err=%v", brErr)
+		}
+
+		directBrReq := httptest.NewRequest(http.MethodGet, "/assets/sidecar.js.br", nil)
+		directBrRec := httptest.NewRecorder()
+		h.ServeHTTP(directBrRec, directBrReq)
+		if directBrRec.Code != http.StatusNotFound {
+			t.Fatalf("direct .br URL status = %d, want 404", directBrRec.Code)
+		}
+	})
 }
 
 func TestGitHubStatsService(t *testing.T) {
@@ -225,7 +329,7 @@ func TestGitHubStatsService(t *testing.T) {
 					"user": {
 						"organizations": { "nodes": [ { "login": "charmbracelet" } ] },
 						"contributionsCollection": {
-							"totalCommitContributions": ` + itoa(int(c)) + `,
+							"totalCommitContributions": ` + strconv.Itoa(int(c)) + `,
 							"restrictedContributionsCount": 8,
 							"contributionCalendar": {
 								"totalContributions": 50,
@@ -491,18 +595,40 @@ func TestGitHubStatsService(t *testing.T) {
 			t.Fatalf("commits = %d, want 85", decoded.Commits)
 		}
 	})
-}
 
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var buf [20]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(buf[i:])
+	t.Run("serves brotli and supports ETag 304 on github stats", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/github-stats", nil)
+		req.Header.Set("Accept-Encoding", "gzip, deflate, br")
+		rec := httptest.NewRecorder()
+		svc.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		if got := rec.Header().Get("Content-Encoding"); got != "br" {
+			t.Fatalf("Content-Encoding = %q, want br", got)
+		}
+		if got := rec.Header().Get("Content-Length"); got != strconv.Itoa(rec.Body.Len()) {
+			t.Fatalf("Content-Length = %q, want %d", got, rec.Body.Len())
+		}
+		decodedBytes, brErr := io.ReadAll(brotli.NewReader(rec.Body))
+		if brErr != nil {
+			t.Fatalf("brotli decode stats: %v", brErr)
+		}
+		var stats Stats
+		if err := json.Unmarshal(decodedBytes, &stats); err != nil {
+			t.Fatalf("unmarshal brotli stats: %v", err)
+		}
+		if stats.Stars != 200 {
+			t.Fatalf("stars = %d, want 200", stats.Stars)
+		}
+
+		condReq := httptest.NewRequest(http.MethodGet, "/api/github-stats", nil)
+		condReq.Header.Set("Accept-Encoding", "br")
+		condReq.Header.Set("If-None-Match", rec.Header().Get("ETag"))
+		condRec := httptest.NewRecorder()
+		svc.ServeHTTP(condRec, condReq)
+		if condRec.Code != http.StatusNotModified {
+			t.Fatalf("conditional status = %d, want 304", condRec.Code)
+		}
+	})
 }
