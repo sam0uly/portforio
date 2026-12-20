@@ -1,7 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 import { staticCompressionPlugin } from './scripts/vite/compress.ts';
-import { blogPostsPlugin, componentsPlugin, spaFallbackPlugin, twigDocsPlugin } from './scripts/vite/content.ts';
+import { blogPostsPlugin, componentsPlugin, spaFallbackPlugin } from './scripts/vite/content.ts';
 import { elmPlugin } from './scripts/vite/elm.ts';
 
 export default defineConfig({
@@ -19,7 +19,6 @@ export default defineConfig({
     elmPlugin(),
     blogPostsPlugin(),
     componentsPlugin(),
-    twigDocsPlugin(),
     spaFallbackPlugin(),
     staticCompressionPlugin(),
   ],

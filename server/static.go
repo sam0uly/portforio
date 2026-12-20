@@ -323,7 +323,7 @@ func cacheControlForPath(urlPath string) string {
 	switch {
 	case strings.HasPrefix(urlPath, "/assets/"), strings.HasPrefix(urlPath, "/fonts/"):
 		return "public, max-age=31536000, immutable"
-	case strings.HasPrefix(urlPath, "/blog-data/"), strings.HasPrefix(urlPath, "/component-data/"), strings.HasPrefix(urlPath, "/twig-data/"):
+	case strings.HasPrefix(urlPath, "/blog-data/"), strings.HasPrefix(urlPath, "/component-data/"):
 		return "public, max-age=300, stale-while-revalidate=3600"
 	case strings.HasPrefix(urlPath, "/images/"), strings.HasPrefix(urlPath, "/og/"), urlPath == "/favicon.ico":
 		return "public, max-age=86400"

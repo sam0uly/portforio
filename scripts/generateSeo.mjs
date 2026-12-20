@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const SITE = "https://samouly.dev";
@@ -54,11 +54,6 @@ function cleanMdcForLlms(markdown) {
     )
     .replace(/^::callout\s*$/gm, "> **NOTE**:")
     .replace(/^::\s*$/gm, "")
-    .replace(/^>\s*\[!(fyi|warn)\]\s*(.*)$/gim, (_, t, title) =>
-      title.trim()
-        ? `> **${t.toUpperCase()} — ${title.trim()}**:`
-        : `> **${t.toUpperCase()}**:`,
-    )
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -84,41 +79,11 @@ export function loadRawBlogPosts(blogDir = BLOG_DIR) {
   return posts;
 }
 
-export function loadRawTwigDocs(docsDir = resolve(ROOT, "content/twig/docs")) {
-  if (!existsSync(docsDir)) return [];
-  const files = readdirSync(docsDir)
-    .filter((f) => f.endsWith(".md"))
-    .sort();
-  const docs = files.map((file) => {
-    const raw = readFileSync(join(docsDir, file), "utf8");
-    const { meta, body } = parseFrontmatter(raw);
-    const slug =
-      meta.slug !== undefined ? String(meta.slug) : file.replace(/\.md$/, "");
-    const order = Number(meta.order) || 0;
-    return {
-      file,
-      slug,
-      order,
-      title: meta.title || slug || file.replace(/\.md$/, ""),
-      section: meta.section || "",
-      lead: meta.lead || "",
-      description: meta.description || "",
-      body,
-    };
-  });
-  docs.sort((a, b) => a.order - b.order || a.file.localeCompare(b.file));
-  return docs;
-}
-
 export function generateSeoFiles(rootDir = ROOT) {
   const blogDir = resolve(rootDir, "content/blog");
-  const twigDocsDir = resolve(rootDir, "content/twig/docs");
   const publicDir = resolve(rootDir, "public");
   const posts = loadRawBlogPosts(blogDir);
-  const twigDocs = loadRawTwigDocs(twigDocsDir);
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const latestPostDate = posts[0]?.date || "2026-11-22";
-  const latestDate = todayIso > latestPostDate ? todayIso : latestPostDate;
+  const latestDate = posts[0]?.date || "2026-11-22";
 
   // 1. public/sitemap.xml
   const urls = [
@@ -139,18 +104,6 @@ export function generateSeoFiles(rootDir = ROOT) {
       lastmod: p.date,
       changefreq: "monthly",
       priority: "0.8",
-    })),
-    {
-      loc: `${SITE}/twig`,
-      lastmod: latestDate,
-      changefreq: "weekly",
-      priority: "0.9",
-    },
-    ...twigDocs.map((d) => ({
-      loc: d.slug === "" ? `${SITE}/twig/docs` : `${SITE}/twig/docs/${d.slug}`,
-      lastmod: latestDate,
-      changefreq: "monthly",
-      priority: d.slug === "" ? "0.8" : "0.7",
     })),
     {
       loc: `${SITE}/llms.txt`,
@@ -183,18 +136,6 @@ export function generateSeoFiles(rootDir = ROOT) {
   writeFileSync(join(publicDir, "sitemap.xml"), sitemapXml, "utf8");
 
   // 2. public/llms.txt
-  const twigDocsSummaryLinks = [
-    `- [twig](${SITE}/twig): A live terminal diff viewer for working trees bigger than your screen.`,
-    ...twigDocs.map((d) => {
-      const url =
-        d.slug === "" ? `${SITE}/twig/docs` : `${SITE}/twig/docs/${d.slug}`;
-      const summary = d.lead || d.description;
-      return summary
-        ? `- [${d.title}](${url}): ${summary}`
-        : `- [${d.title}](${url})`;
-    }),
-  ].join("\n");
-
   const llmsTxt = `# Alaa El-Samouly (Samouly)
 
 > Official portfolio and technical blog of Alaa El-Samouly (also known as Samouly, sam0uly, Dev Alaa, Dev Samouly, and Software Engineer Samouly), an Egyptian software engineer at Charm specializing in Go terminal user interfaces (TUIs), developer CLI tooling, NixOS/Linux desktop systems, and web engineering.
@@ -222,10 +163,6 @@ export function generateSeoFiles(rootDir = ROOT) {
 
 ${posts.map((p) => `- [${p.title}](${SITE}/blog/${p.slug}) (${p.date}): ${p.description}`).join("\n")}
 
-## Twig Documentation
-
-${twigDocsSummaryLinks}
-
 ## Links & Contact
 
 - [Portfolio](${SITE}/)
@@ -250,21 +187,6 @@ ${twigDocsSummaryLinks}
         `- **Summary**: ${p.description}\n\n` +
         `${cleanMdcForLlms(p.body)}`,
     )
-    .join("\n\n---\n\n");
-
-  const twigDocsSection = twigDocs
-    .map((d) => {
-      const url =
-        d.slug === "" ? `${SITE}/twig/docs` : `${SITE}/twig/docs/${d.slug}`;
-      const summary = d.lead || d.description;
-      return (
-        `### ${d.title}\n\n` +
-        `- **URL**: ${url}\n` +
-        (d.section ? `- **Section**: ${d.section}\n` : "") +
-        (summary ? `- **Summary**: ${summary}\n` : "") +
-        `\n${cleanMdcForLlms(d.body)}`
-      );
-    })
     .join("\n\n---\n\n");
 
   const llmsFullTxt = `# Alaa El-Samouly (Samouly) - Complete Profile, Projects & Blog Articles
@@ -329,10 +251,6 @@ Alaa El-Samouly (commonly searched as **Samouly**, **sam0uly**, **Alaa**, **Dev 
 ## Blog Articles (Full Text)
 
 ${blogSection}
-
-## Twig Documentation (Full Text)
-
-${twigDocsSection}
 
 ## Contact & Verification
 

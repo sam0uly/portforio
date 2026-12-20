@@ -129,55 +129,6 @@ export function blocksToHtml(blocks) {
     .join('\n');
 }
 
-function renderTwigChaptersNav(docs) {
-  const list = Array.isArray(docs) ? docs : [];
-  const items = list
-    .map((doc) => {
-      const href = doc.slug === '' ? '/twig/docs' : `/twig/docs/${escapeHtml(doc.slug)}`;
-      const summary = doc.lead || doc.description;
-      const summaryHtml = summary ? `: ${escapeHtml(summary)}` : '';
-      return `<li><a href="${href}">${escapeHtml(doc.title)}</a>${summaryHtml}</li>`;
-    })
-    .join('\n');
-  return `<nav aria-label="Twig documentation">\n<h2>Documentation</h2>\n<ul>\n${items}\n</ul>\n</nav>`;
-}
-
-export function renderTwigLandingHtml(docs) {
-  return [
-    '<article>',
-    '<h1>twig</h1>',
-    '<p>A live terminal diff viewer for working trees bigger than your screen. Watches while you edit, pages million-line diffs, and stages line-by-line in a single static Go binary.</p>',
-    '<pre><code>go install samouly.fun/twig@latest</code></pre>',
-    '<ul>',
-    '<li>Live file watching and follow mode as you edit code.</li>',
-    '<li>Pages million-line diffs with bounded memory and instant navigation.</li>',
-    '<li>Line-by-line and hunk-level staging and discarding directly from the TUI.</li>',
-    '<li>Built-in incremental syntax highlighting across 69 languages with zero external dependencies.</li>',
-    '<li>Inline review notes, git pager mode, and pipe-friendly colored output.</li>',
-    '</ul>',
-    renderTwigChaptersNav(docs),
-    '</article>',
-  ].join('\n');
-}
-
-export function renderTwigDocHtml(doc, docs) {
-  const parts = [
-    '<article>',
-    '<nav aria-label="Breadcrumb"><a href="/twig">twig</a> / <a href="/twig/docs">docs</a></nav>',
-    `<h1>${escapeHtml(doc.title)}</h1>`,
-  ];
-  if (doc.lead) {
-    parts.push(`<p>${escapeHtml(doc.lead)}</p>`);
-  }
-  const bodyHtml = blocksToHtml(doc.blocks);
-  if (bodyHtml) {
-    parts.push(bodyHtml);
-  }
-  parts.push(renderTwigChaptersNav(docs));
-  parts.push('</article>');
-  return parts.join('\n');
-}
-
 export function renderBlogIndexHtml(posts) {
   const list = Array.isArray(posts) ? posts : [];
   const items = list

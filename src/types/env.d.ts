@@ -24,10 +24,3 @@ declare module 'virtual:components' {
   const components: readonly ComponentEntryPayload[];
   export default components;
 }
-
-declare module 'virtual:twig-docs' {
-  import type { TwigDocPayload } from './elm';
-
-  const docs: readonly TwigDocPayload[];
-  export default docs;
-}

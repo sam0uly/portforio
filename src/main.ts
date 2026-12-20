@@ -1,7 +1,6 @@
 import './styles.css';
 import blogPosts from 'virtual:blog-posts';
 import components from 'virtual:components';
-import twigDocs from 'virtual:twig-docs';
 import { Elm } from './elm/Main.elm';
 import type { HeadingId, SeoMeta, ThemeName } from './types/elm';
 import { registerGrainientElement } from './web/grainient';
@@ -15,7 +14,6 @@ const locale =
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 let hydratedBlogPosts = blogPosts;
-let hydratedTwigDocs = twigDocs;
 
 const initialDataEl = document.getElementById('__INITIAL_DATA__');
 if (initialDataEl?.textContent) {
@@ -25,22 +23,12 @@ if (initialDataEl?.textContent) {
       const data = parsed as {
         kind?: unknown;
         slug?: unknown;
-        dataKey?: unknown;
         blocks?: unknown;
       };
       if (data.kind === 'blog' && typeof data.slug === 'string' && Array.isArray(data.blocks)) {
         const blocks = data.blocks;
         hydratedBlogPosts = blogPosts.map((post) =>
           post.slug === data.slug ? { ...post, blocks } : post
-        );
-      } else if (
-        data.kind === 'twig' &&
-        typeof data.dataKey === 'string' &&
-        Array.isArray(data.blocks)
-      ) {
-        const blocks = data.blocks;
-        hydratedTwigDocs = twigDocs.map((doc) =>
-          doc.dataKey === data.dataKey ? { ...doc, blocks } : doc
         );
       }
     }
@@ -56,7 +44,6 @@ const app = Elm.Main.init({
     prefersReducedMotion: reducedMotionQuery.matches,
     blogPosts: hydratedBlogPosts,
     components,
-    twigDocs: hydratedTwigDocs,
   },
 });
 
@@ -81,21 +68,6 @@ app.ports?.syncMeta?.subscribe((meta: SeoMeta) => {
   setMeta('meta[name="twitter:description"]', meta.description);
   setMeta('meta[name="twitter:image"]', meta.ogImage);
   setMeta('meta[name="twitter:image:alt"]', meta.ogImageAlt);
-  const isCustomFavicon = Boolean(meta.favicon && meta.favicon !== '/favicon.ico');
-  document.querySelectorAll('link[rel="icon"]').forEach((el) => {
-    const link = el as HTMLLinkElement;
-    if (isCustomFavicon) {
-      link.href = meta.favicon;
-    } else if (link.getAttribute('sizes') === 'any') {
-      link.href = '/favicon.ico';
-    } else {
-      link.href = '/images/sam0-avatar.png';
-    }
-  });
-  const appleIcon = document.querySelector('link[rel="apple-touch-icon"]') as HTMLLinkElement | null;
-  if (appleIcon) {
-    appleIcon.href = isCustomFavicon ? meta.favicon : '/images/sam0-avatar.png';
-  }
 });
 
 app.ports?.setTheme?.subscribe((themeName: ThemeName) => {

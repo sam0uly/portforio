@@ -3,14 +3,8 @@ import { join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { buildBlogPosts } from '../buildBlogPosts.mjs';
 import { buildComponents } from '../buildComponents.mjs';
-import { buildTwigDocs } from '../buildTwigDocs.mjs';
 import { generateSeoFiles } from '../generateSeo.mjs';
-import {
-  renderBlogIndexHtml,
-  renderBlogPostHtml,
-  renderTwigDocHtml,
-  renderTwigLandingHtml,
-} from '../renderStaticHtml.mjs';
+import { renderBlogIndexHtml, renderBlogPostHtml } from '../renderStaticHtml.mjs';
 import { breadcrumbsJsonLd, SITE_ORIGIN, writeRouteHtml } from './html.ts';
 
 interface ContentPluginConfig<T> {
@@ -146,94 +140,6 @@ export function componentsPlugin(): Plugin {
           ogType: 'article',
           ogImage: `${SITE_ORIGIN}/og-image.jpg`,
           ogImageAlt: `${item.title} component for Vue, React, and Elm by Alaa El-Samouly.`,
-        });
-      }
-    },
-  });
-}
-
-export function twigDocsPlugin(): Plugin {
-  return createContentPlugin({
-    name: 'vite-plugin-twig-docs',
-    virtualId: 'virtual:twig-docs',
-    contentDir: 'content/twig/docs',
-    dataRoutePrefix: '/twig-data/',
-    dataOutDir: 'twig-data',
-    loadAll: buildTwigDocs,
-    getKey: (doc) => doc.dataKey,
-    stripForVirtual: ({ blocks: _blocks, ...meta }) => ({ ...meta, blocks: [] }),
-    serializeData: (doc) => doc.blocks,
-    prerenderHtml(distDir, template, docs) {
-      const twigOutDir = join(distDir, 'twig');
-      writeRouteHtml(twigOutDir, template, {
-        title: 'twig | Live Terminal Diff Viewer · Samouly',
-        description:
-          'A live terminal diff viewer for working trees bigger than your screen. Watches while you edit, pages million-line diffs, and stages line-by-line in a single static Go binary.',
-        canonicalUrl: `${SITE_ORIGIN}/twig`,
-        ogType: 'website',
-        ogImage: `${SITE_ORIGIN}/og/twig.jpg`,
-        ogImageAlt: 'twig, a live terminal diff viewer written in Go by Alaa El-Samouly.',
-        favicon: '/images/twig-logo.png',
-        mainHtml: renderTwigLandingHtml(docs),
-        jsonLd: {
-          '@context': 'https://schema.org',
-          '@graph': [
-            {
-              '@type': 'SoftwareApplication',
-              '@id': `${SITE_ORIGIN}/twig#software`,
-              name: 'twig',
-              applicationCategory: 'DeveloperApplication',
-              operatingSystem: 'Linux, macOS',
-              url: `${SITE_ORIGIN}/twig`,
-              codeRepository: 'https://github.com/sam0uly/twig',
-              description:
-                'A live terminal diff viewer for working trees bigger than your screen. Watches while you edit, pages million-line diffs, and stages line-by-line in a single static Go binary.',
-              author: { '@id': `${SITE_ORIGIN}/#person` },
-            },
-            breadcrumbsJsonLd([
-              ['Home', `${SITE_ORIGIN}/`],
-              ['twig', `${SITE_ORIGIN}/twig`],
-            ]),
-          ],
-        },
-      });
-
-      const docsOutDir = join(twigOutDir, 'docs');
-      for (const doc of docs) {
-        const isIndex = doc.slug === '';
-        const targetDir = isIndex ? docsOutDir : join(docsOutDir, doc.slug);
-        const docUrl = isIndex ? `${SITE_ORIGIN}/twig/docs` : `${SITE_ORIGIN}/twig/docs/${doc.slug}`;
-        const docDesc = doc.description || doc.lead || `${doc.title} — twig documentation.`;
-        writeRouteHtml(targetDir, template, {
-          title: `${doc.title} | twig docs · Samouly`,
-          description: docDesc,
-          canonicalUrl: docUrl,
-          ogType: 'article',
-          ogImage: `${SITE_ORIGIN}/og/twig.jpg`,
-          ogImageAlt: `${doc.title} — twig documentation by Alaa El-Samouly.`,
-          favicon: '/images/twig-logo.png',
-          mainHtml: renderTwigDocHtml(doc, docs),
-          initialData: { kind: 'twig', dataKey: doc.dataKey, blocks: doc.blocks },
-          jsonLd: {
-            '@context': 'https://schema.org',
-            '@graph': [
-              {
-                '@type': 'TechArticle',
-                '@id': `${docUrl}#article`,
-                headline: doc.title,
-                description: docDesc,
-                url: docUrl,
-                image: `${SITE_ORIGIN}/og/twig.jpg`,
-                isPartOf: `${SITE_ORIGIN}/twig`,
-                author: { '@id': `${SITE_ORIGIN}/#person` },
-              },
-              breadcrumbsJsonLd([
-                ['Home', `${SITE_ORIGIN}/`],
-                ['twig', `${SITE_ORIGIN}/twig`],
-                [doc.title, docUrl],
-              ]),
-            ],
-          },
         });
       }
     },

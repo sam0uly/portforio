@@ -11,7 +11,6 @@ export interface RouteMeta {
   readonly ogType: 'website' | 'article';
   readonly ogImage: string;
   readonly ogImageAlt: string;
-  readonly favicon?: string;
   readonly mainHtml?: string;
   readonly initialData?: unknown;
   readonly jsonLd?: Record<string, unknown>;
@@ -70,12 +69,6 @@ export function buildRouteHtml(template: string, meta: RouteMeta): string {
     html = step(html);
   }
 
-  if (meta.favicon) {
-    html = html.replace(
-      /(<link\b[^>]*\brel="(?:icon|apple-touch-icon)"[^>]*\bhref=")[^"]*("[^>]*>)/gi,
-      `$1${esc(meta.favicon)}$2`
-    );
-  }
   if (meta.mainHtml) {
     const mainBlock = `<main class="ssr-shell">\n${meta.mainHtml}\n</main>`;
     html = html.replace(/<main[\s\S]*?<\/main>/i, () => mainBlock);

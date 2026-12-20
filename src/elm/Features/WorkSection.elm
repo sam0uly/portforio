@@ -1,6 +1,5 @@
 module Features.WorkSection exposing (HoverRect, view)
 
-import Data.Route as Route exposing (Route)
 import Html exposing (Html, a, button, div, li, p, span, text, ul)
 import Html.Attributes as Attr
 import Html.Events as Events
@@ -40,7 +39,6 @@ type alias WorkProject =
     , stack : List String
     , accent : Accent
     , url : String
-    , pageLink : Maybe { label : String, route : Route }
     }
 
 
@@ -60,7 +58,6 @@ projects =
       , stack = [ "Go", "Bubble Tea", "Git" ]
       , accent = AccentNote
       , url = "https://github.com/sam0uly/twig"
-      , pageLink = Just { label = "Project & Docs", route = Route.TwigLanding }
       }
     , { id = "mural"
       , name = "mural"
@@ -76,7 +73,6 @@ projects =
       , stack = [ "Go", "Wayland", "Bubble Tea" ]
       , accent = AccentTip
       , url = "https://github.com/sam0uly/mural"
-      , pageLink = Nothing
       }
     , { id = "spin"
       , name = "Spin"
@@ -92,7 +88,6 @@ projects =
       , stack = [ "Go", "CLI", "Templates" ]
       , accent = AccentWarn
       , url = "https://spincli.pages.dev"
-      , pageLink = Nothing
       }
     , { id = "bubblemonitor"
       , name = "bubbleMonitor"
@@ -108,7 +103,6 @@ projects =
       , stack = [ "Go", "Bubble Tea", "Lip Gloss" ]
       , accent = AccentCoral
       , url = "https://github.com/sam0uly/bubbleMonitor"
-      , pageLink = Nothing
       }
     , { id = "mditor"
       , name = "Mditor"
@@ -124,7 +118,6 @@ projects =
       , stack = [ "Go", "Glamour", "Bubble Tea" ]
       , accent = AccentPink
       , url = "https://github.com/sam0uly/mditor"
-      , pageLink = Nothing
       }
     , { id = "hyprluna"
       , name = "HyprLuna"
@@ -140,7 +133,6 @@ projects =
       , stack = [ "Hyprland", "AGS", "Linux" ]
       , accent = AccentSky
       , url = "https://github.com/sam0uly/HyprLuna"
-      , pageLink = Nothing
       }
     , { id = "samouly-flake"
       , name = "Samouly\u{00A0}Flake"
@@ -156,7 +148,6 @@ projects =
       , stack = [ "Nix", "NixOS", "Niri" ]
       , accent = AccentBlue
       , url = "https://github.com/sam0uly/samouly-flake"
-      , pageLink = Nothing
       }
     , { id = "samoulyvim"
       , name = "SamoulyVim"
@@ -172,7 +163,6 @@ projects =
       , stack = [ "Lua", "Neovim", "LSP" ]
       , accent = AccentLime
       , url = "https://github.com/sam0uly/SamoulyVim"
-      , pageLink = Nothing
       }
     ]
 
@@ -208,25 +198,6 @@ accentVars accent =
 focusRing : String
 focusRing =
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--page-fg)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--page-bg)]"
-
-
-onInternalLinkClick : msg -> Html.Attribute msg
-onInternalLinkClick msg =
-    Events.preventDefaultOn "click"
-        (Decode.map4
-            (\ctrl meta shift alt ->
-                if ctrl || meta || shift || alt then
-                    Decode.fail "modifier click"
-
-                else
-                    Decode.succeed ( msg, True )
-            )
-            (Decode.field "ctrlKey" Decode.bool)
-            (Decode.field "metaKey" Decode.bool)
-            (Decode.field "shiftKey" Decode.bool)
-            (Decode.field "altKey" Decode.bool)
-            |> Decode.andThen identity
-        )
 
 
 isInteractiveTarget : Decode.Decoder Bool
@@ -270,7 +241,6 @@ hoverRectDecoder id toMsg =
 view :
     { onToggle : String -> msg
     , onHover : Maybe HoverRect -> msg
-    , onNavigate : Route -> msg
     , onHoverStack : Maybe String -> msg
     , onToggleStack : String -> msg
     }
@@ -531,53 +501,28 @@ view handlers openId hoveredRect activeStack pinnedStack =
                                                     item.stack
                                                     ++ clearStackButton
                                                 )
-                                            , div [ Attr.class "flex flex-wrap items-center gap-3 shrink-0" ]
-                                                ((case item.pageLink of
-                                                    Just link ->
-                                                        [ a
-                                                            [ Attr.href (Route.toPath link.route)
-                                                            , onInternalLinkClick (handlers.onNavigate link.route)
-                                                            , Attr.tabindex
-                                                                (if isOpen then
-                                                                    0
+                                            , a
+                                                [ Attr.href item.url
+                                                , Attr.target "_blank"
+                                                , Attr.rel "noopener noreferrer"
+                                                , Attr.tabindex
+                                                    (if isOpen then
+                                                        0
 
-                                                                 else
-                                                                    -1
-                                                                )
-                                                            , Attr.class ("morph-link-btn inline-flex items-center gap-1 font-mono text-[11px] text-[var(--page-fg)] hover:underline underline-offset-4 shrink-0 rounded-xs " ++ focusRing)
-                                                            ]
-                                                            [ span [] [ text link.label ]
-                                                            , viewLinkArrow False
-                                                            ]
-                                                        ]
-
-                                                    Nothing ->
-                                                        []
-                                                 )
-                                                    ++ [ a
-                                                            [ Attr.href item.url
-                                                            , Attr.target "_blank"
-                                                            , Attr.rel "noopener noreferrer"
-                                                            , Attr.tabindex
-                                                                (if isOpen then
-                                                                    0
-
-                                                                else
-                                                                    -1
-                                                                )
-                                                            , Attr.class ("morph-link-btn inline-flex items-center gap-1 font-mono text-[11px] text-[var(--page-fg)] hover:underline underline-offset-4 shrink-0 rounded-xs " ++ focusRing)
-                                                            ]
-                                                            [ span [] [ text item.repo ]
-                                                            , viewLinkArrow True
-                                                            ]
-                                                       ]
-                                                )
-                                            ]
+                                                     else
+                                                        -1
+                                                    )
+                                                , Attr.class ("morph-link-btn inline-flex items-center gap-1 font-mono text-[11px] text-[var(--page-fg)] hover:underline underline-offset-4 shrink-0 rounded-xs " ++ focusRing)
+                                                ]
+                                                [ span [] [ text item.repo ]
+                                                , viewLinkArrow
+                                                ]
                                             ]
                                         ]
                                     ]
                                 ]
                             ]
+                        ]
                     )
                     projects
             )
@@ -797,20 +742,12 @@ viewPlusMinusIcon =
         ]
 
 
-viewLinkArrow : Bool -> Html msg
-viewLinkArrow isDiagonal =
+viewLinkArrow : Html msg
+viewLinkArrow =
     svg
         [ SvgAttr.viewBox "0 0 16 16"
         , SvgAttr.fill "none"
-        , SvgAttr.class
-            ("size-3 shrink-0 overflow-visible"
-                ++ (if isDiagonal then
-                        " -rotate-45"
-
-                    else
-                        ""
-                   )
-            )
+        , SvgAttr.class "size-3 shrink-0 overflow-visible -rotate-45"
         , Attr.attribute "aria-hidden" "true"
         , Attr.attribute "focusable" "false"
         ]
