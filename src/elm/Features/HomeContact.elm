@@ -528,12 +528,12 @@ externalArrowIcon =
     svg
         [ SvgAttr.viewBox "0 0 16 16"
         , SvgAttr.fill "none"
-        , SvgAttr.class "morph-link-arrow size-3 shrink-0 overflow-visible text-[var(--page-subtle)] group-hover:text-[var(--page-fg)] transition-colors duration-150"
+        , SvgAttr.class "morph-link-arrow size-3 shrink-0 overflow-visible -rotate-45 text-[var(--page-subtle)] group-hover:text-[var(--page-fg)] transition-colors duration-150"
         , Attr.attribute "aria-hidden" "true"
         , Attr.attribute "focusable" "false"
         ]
         [ path
-            [ SvgAttr.d "M4.25 11.75L11.5 4.5"
+            [ SvgAttr.d "M3.25 8H11.5"
             , Attr.attribute "pathLength" "10"
             , SvgAttr.stroke "currentColor"
             , SvgAttr.strokeWidth "1.5"
@@ -543,7 +543,7 @@ externalArrowIcon =
             ]
             []
         , path
-            [ SvgAttr.d "M5.75 4.5H11.5V10.25"
+            [ SvgAttr.d "M6.5 4.25L10.25 8L6.5 11.75"
             , SvgAttr.stroke "currentColor"
             , SvgAttr.strokeWidth "1.5"
             , SvgAttr.strokeLinecap "round"
