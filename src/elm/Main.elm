@@ -1766,7 +1766,7 @@ viewDiveOdometer diveDepthMeters =
                 Just n ->
                     span
                         [ Attr.class "dive-digit-window"
-                        , Attr.style "--d" (String.fromInt n)
+                        , Attr.attribute "style" ("--d: " ++ String.fromInt n)
                         ]
                         [ span [ Attr.class "dive-digit-reel", Attr.attribute "aria-hidden" "true" ]
                             (List.map
