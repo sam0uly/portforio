@@ -1,0 +1,11 @@
+The Go gopher was designed by Renee French.
+http://reneefrench.blogspot.com/
+
+The 3D model was made by Takuya Ueda.
+https://twitter.com/tenntenn
+https://github.com/golang-samples/gopher-3d
+
+Licensed under the Creative Commons Attribution 3.0 license.
+http://creativecommons.org/licenses/by/3.0/deed.ja
+
+Changes made for this site: the model was centered, scaled, rotated, and sampled into a WebGL point mesh with per-vertex colors and normals.
