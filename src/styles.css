@@ -1075,35 +1075,76 @@
   letter-spacing: 0.03em;
 }
 
-.about-bio-go {
+.hero-morph {
+  --morph-ink: color-mix(in srgb, var(--morph-accent) 68%, var(--page-fg));
   position: relative;
-  display: inline;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  display: inline-block;
+  vertical-align: baseline;
+  color: var(--page-fg);
+  font-weight: 500;
 }
 
-.about-bio-go::after {
-  content: "";
+.hero-morph-go {
+  --morph-accent: #00add8;
+}
+
+.hero-morph-elm {
+  --morph-accent: #1293d8;
+}
+
+.hero-morph-nuxt {
+  --morph-accent: #00dc82;
+}
+
+.hero-morph-vue {
+  --morph-accent: #42b883;
+}
+
+.hero-morph-next {
+  --morph-accent: #f4f4f5;
+}
+
+.hero-morph-react {
+  --morph-accent: #61dafb;
+}
+
+.hero-morph-softy {
+  --morph-accent: #e8fe96;
+  margin-left: 0.3rem;
+}
+
+.hero-morph-lifan {
+  --morph-accent: #0075be;
+  font-weight: 400;
+}
+
+.hero-morph:hover,
+.hero-morph[data-morph-state="active"],
+.hero-morph[data-morph-state="returning"],
+.about-bio-go:focus-visible .hero-morph,
+.about-charm-link:focus-visible .hero-morph {
+  z-index: 60;
+}
+
+.hero-morph-word {
+  display: inline-block;
+  transition: color 150ms ease;
+}
+
+.hero-morph-canvas {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 1.5px;
-  border-radius: 1px;
-  background-color: var(--callout-note-bg);
-  transform: scaleX(0);
-  transform-origin: left center;
+  z-index: 60;
+  top: 50%;
+  left: 50%;
+  display: block;
+  width: 170px;
+  height: 102px;
   opacity: 0;
-  transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 160ms ease;
-}
-
-.about-bio-go:hover::after,
-.about-bio-go:focus-visible::after {
-  transform: scaleX(1);
-  opacity: 1;
+  transform: translate(calc(-50% + var(--morph-shift-x, 0px)), -50%);
+  filter: drop-shadow(0 4px 3px rgba(0, 0, 0, 0.2));
+  cursor: crosshair;
+  pointer-events: none;
+  touch-action: none;
 }
 
 .dive-odometer {
@@ -1163,5 +1204,11 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .hero-morph-word,
+  .hero-morph-canvas {
+    transition-delay: 0ms !important;
+    animation-delay: 0ms !important;
   }
 }

@@ -15,6 +15,7 @@ import Effects.TocWingMorph as TocWingMorph
 import Features.Blog as Blog
 import Features.Components as Components
 import Features.GithubGraph as GithubGraph
+import Features.HeroTech as HeroTech
 import Features.HomeContact as HomeContact
 import Features.NotFound as NotFound
 import Features.OgImages as OgImages
@@ -94,6 +95,7 @@ type alias Model =
     , prWing : TocWingMorph.Model
     , prWingOpen : Bool
     , ditherTop : DitherTop.Model
+    , heroTech : HeroTech.Model
     , ditherFooter : DitherFooter.Model
     , ditherAccumMs : Float
     , footerVisible : Bool
@@ -117,6 +119,7 @@ type alias Model =
 
 type Msg
     = TopDitherMsg DitherTop.Msg
+    | HeroTechMsg HeroTech.Msg
     | FooterDitherMsg DitherFooter.Msg
     | BlogMsg Blog.Msg
     | ComponentsMsg Components.Msg
@@ -371,6 +374,7 @@ init rawFlags url navKey =
       , prWing = TocWingMorph.init decodedFlags.prefersReducedMotion False
       , prWingOpen = False
       , ditherTop = topModel
+      , heroTech = HeroTech.init decodedFlags.prefersReducedMotion
       , ditherFooter = DitherFooter.init decodedFlags.prefersReducedMotion
       , ditherAccumMs = 0
       , footerVisible = True
@@ -423,6 +427,7 @@ subscriptions model =
                 || TocWingMorph.isAnimating model.escapeWing
                 || TocWingMorph.isAnimating model.prWing
                 || (onHome && DitherTop.isAnimating model.ditherTop)
+                || (onHome && HeroTech.isAnimating model.heroTech)
                 || (model.footerVisible && DitherFooter.isAnimating model.ditherFooter)
                 || (onDitherComponent && Components.isPreviewFooterAnimating model.components)
                 || (isNotFoundRoute model.route && NotFound.isAnimating model.notFound)
@@ -491,6 +496,15 @@ update msg model =
         TopDitherMsg subMsg ->
             ( { model | ditherTop = DitherTop.update subMsg model.ditherTop }
             , Cmd.none
+            )
+
+        HeroTechMsg subMsg ->
+            let
+                ( nextHeroTech, heroTechCmd ) =
+                    HeroTech.update subMsg model.heroTech
+            in
+            ( { model | heroTech = nextHeroTech }
+            , Cmd.map HeroTechMsg heroTechCmd
             )
 
         FooterDitherMsg subMsg ->
@@ -834,6 +848,7 @@ update msg model =
 
                     else
                         model.ditherTop
+                , heroTech = HeroTech.tick model.motionPlaying dtMs model.heroTech
                 , ditherFooter =
                     if shouldTickFooter then
                         DitherFooter.tick model.motionPlaying footerDt model.ditherFooter
@@ -926,6 +941,7 @@ update msg model =
             ( { model
                 | flags = { currentFlags | prefersReducedMotion = prefersReduced }
                 , motionPlaying = not prefersReduced
+                , heroTech = HeroTech.setReducedMotion prefersReduced model.heroTech
               }
             , Cmd.none
             )
@@ -1415,7 +1431,7 @@ viewSheetBody model =
                                         [ Attr.attribute "data-home-root" "true"
                                         , Attr.class "flex flex-col pointer-events-auto"
                                         ]
-                                        [ Lazy.lazy6 viewAbout (model.homeActiveSection == "about") model.flags.diveDepthMeters model.theme model.motionPlaying model.ditherTop model.hoveredControl
+                                        [ Lazy.lazy7 viewAbout (model.homeActiveSection == "about") model.flags.diveDepthMeters model.theme model.motionPlaying model.ditherTop model.hoveredControl model.heroTech
                                         , Lazy.lazy5 viewWork (model.homeActiveSection == "work") model.openWorkId model.hoveredWork activeWorkStack model.pinnedWorkStack
                                         , Lazy.lazy5 viewGithub (model.homeActiveSection == "github" || model.prWingOpen) model.theme prBtnDisplayOpen prBtnCoverage model.githubGraph
                                         , Lazy.lazy4 viewContact (model.homeActiveSection == "contact") model.copyState model.copyTarget model.hoveredContact
@@ -1709,8 +1725,8 @@ ditherCapSvg =
 -- 1. ABOUT
 
 
-viewAbout : Bool -> String -> Theme -> Bool -> DitherTop.Model -> Maybe Controls.HoverPill -> Html Msg
-viewAbout isActive diveDepthMeters theme motionPlaying ditherTopModel hoveredControl =
+viewAbout : Bool -> String -> Theme -> Bool -> DitherTop.Model -> Maybe Controls.HoverPill -> HeroTech.Model -> Html Msg
+viewAbout isActive diveDepthMeters theme motionPlaying ditherTopModel hoveredControl heroTechModel =
     section
         [ Attr.id "about"
         , Attr.attribute "data-home-section" "about"
@@ -1735,7 +1751,7 @@ viewAbout isActive diveDepthMeters theme motionPlaying ditherTopModel hoveredCon
                     , onOpenBlog = Navigate BlogIndex
                     }
                 ]
-            , Lazy.lazy viewAboutBio diveDepthMeters
+            , Lazy.lazy3 viewAboutBio diveDepthMeters theme heroTechModel
             ]
         ]
 
@@ -1788,8 +1804,8 @@ viewDiveOdometer diveDepthMeters =
         )
 
 
-viewAboutBio : String -> Html Msg
-viewAboutBio diveDepthMeters =
+viewAboutBio : String -> Theme -> HeroTech.Model -> Html Msg
+viewAboutBio diveDepthMeters theme heroTechModel =
     p [ Attr.class "col-span-2 row-start-3 sm:col-span-1 sm:col-start-1 sm:row-start-2 sm:row-span-2 mt-3 sm:mt-2.5 text-[14.5px] sm:text-[15px] leading-[1.62] text-pretty text-[var(--page-muted)]" ]
         [ text "Software engineer at "
         , a
@@ -1797,31 +1813,41 @@ viewAboutBio diveDepthMeters =
             , Attr.target "_blank"
             , Attr.rel "noopener noreferrer"
             , Attr.attribute "translate" "no"
+            , Attr.attribute "data-morph-trigger" "softy"
             , Attr.class
                 ("about-charm-link text-[var(--page-fg)] font-medium rounded-xs "
                     ++ focusRing
                 )
             ]
-            [ text "Charm" ]
+            [ text "Charm"
+            , HeroTech.view theme HeroTech.Softy heroTechModel |> Html.map HeroTechMsg
+            ]
         , text ", building terminal interfaces and CLI tooling in "
         , button
             [ Attr.type_ "button"
             , Attr.attribute "translate" "no"
+            , Attr.attribute "data-morph-trigger" "go"
             , Events.onMouseEnter (HoverWorkStack (Just "Go"))
             , Events.onMouseLeave (HoverWorkStack Nothing)
             , Events.onClick JumpToGoWork
             , Attr.title "Spotlight Go projects"
             , Attr.class ("about-bio-go text-[var(--page-fg)] font-medium cursor-pointer rounded-xs " ++ focusRing)
             ]
-            [ text "Go" ]
+            [ HeroTech.view theme HeroTech.Go heroTechModel |> Html.map HeroTechMsg ]
         , text ", plus web applications in "
-        , span [ Attr.attribute "translate" "no", Attr.class "text-[var(--page-fg)] font-medium" ] [ text "Nuxt" ]
+        , HeroTech.view theme HeroTech.Elm heroTechModel |> Html.map HeroTechMsg
+        , text ", "
+        , HeroTech.view theme HeroTech.Nuxt heroTechModel |> Html.map HeroTechMsg
         , text " and "
-        , span [ Attr.attribute "translate" "no", Attr.class "text-[var(--page-fg)] font-medium" ] [ text "Vue" ]
+        , HeroTech.view theme HeroTech.Vue heroTechModel |> Html.map HeroTechMsg
+        , text ", formerly "
+        , HeroTech.view theme HeroTech.Next heroTechModel |> Html.map HeroTechMsg
+        , text " and "
+        , HeroTech.view theme HeroTech.React heroTechModel |> Html.map HeroTechMsg
         , text ". Outside work: tennis, freediving to "
         , viewDiveOdometer diveDepthMeters
         , text ", bird hunting, and riding a "
-        , span [ Attr.attribute "translate" "no", Attr.class "text-[var(--page-fg)]" ] [ text "Lifan\u{00A0}KPV150" ]
+        , HeroTech.view theme HeroTech.Lifan heroTechModel |> Html.map HeroTechMsg
         , text "."
         ]
 
