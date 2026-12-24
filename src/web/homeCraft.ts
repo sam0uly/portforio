@@ -181,8 +181,8 @@ function initHeroMorphLayout(): void {
   const readMask = (root: HTMLElement): void => {
     const canvas = canvasFor(root);
     if (!canvas) return;
-    const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
-    if (!gl || canvas.width === 0 || canvas.height === 0) return;
+    const gl = canvas.getContext('webgl');
+    if (!gl || gl.isContextLost() || canvas.width === 0 || canvas.height === 0) return;
     const pixels = new Uint8Array(canvas.width * canvas.height * 4);
     try {
       gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
@@ -266,9 +266,11 @@ function initHeroMorphLayout(): void {
       const progress = Number(root.dataset.morphProgress ?? 0);
       const state = root.dataset.morphState;
       position(root, progress);
-      if (state === 'active' || state === 'returning' || state === 'loading') {
+      if (state === 'active' || state === 'returning') {
         animating = true;
         readMask(root);
+      } else if (state === 'loading') {
+        animating = true;
       } else {
         masks.delete(root);
         setModelHit(root, false);
@@ -329,8 +331,56 @@ function initHeroMorphLayout(): void {
   schedule();
 }
 
+function initWebGLContextReaper(): void {
+  const pending = new Set<HTMLCanvasElement>();
+  let scheduled = false;
+
+  const collectCanvases = (node: Node): void => {
+    if (node instanceof HTMLCanvasElement) {
+      pending.add(node);
+    } else if (node instanceof Element) {
+      if (node.tagName === 'GRAINIENT-BG') return;
+      for (const canvas of node.querySelectorAll('canvas')) {
+        pending.add(canvas);
+      }
+    }
+  };
+
+  const flush = (): void => {
+    scheduled = false;
+    for (const canvas of pending) {
+      if (canvas.isConnected) continue;
+      if (canvas.parentElement?.tagName === 'GRAINIENT-BG') continue;
+      try {
+        const gl = canvas.getContext('webgl');
+        if (gl && !gl.isContextLost()) {
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+        }
+      } catch {
+        // Ignore canvases that do not hold a WebGL context
+      }
+    }
+    pending.clear();
+  };
+
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.removedNodes) {
+        collectCanvases(node);
+      }
+    }
+    if (pending.size > 0 && !scheduled) {
+      scheduled = true;
+      queueMicrotask(flush);
+    }
+  });
+
+  observer.observe(document.body, { childList: true, subtree: true });
+}
+
 export function initHomeCraft(ports?: ElmPorts): void {
   const homePorts: HomePorts | undefined = ports;
+  initWebGLContextReaper();
   initHomeScrollSpy(homePorts);
   initHeroMorphLayout();
 }

@@ -722,7 +722,7 @@ view theme tech model =
             else
                 "idle"
 
-        entities =
+        canvasNode =
             if isActive && hasMesh then
                 case Dict.get name model.meshes of
                     Just mesh ->
@@ -730,20 +730,29 @@ view theme tech model =
                             sceneUniforms =
                                 uniforms theme tech { model | progress = progress }
                         in
-                        [ WebGL.entityWith
-                            [ DepthTest.less { write = False, near = 0, far = 1 }, Settings.cullFace Settings.front ]
-                            vertexShader
-                            fragmentShader
-                            mesh
-                            { sceneUniforms | uOutline = 1.1 }
-                        , WebGL.entity vertexShader fragmentShader mesh sceneUniforms
-                        ]
+                        WebGL.toHtmlWith
+                            [ WebGL.alpha True, WebGL.antialias, WebGL.depth 1 ]
+                            [ Attr.width 170
+                            , Attr.height 102
+                            , Attr.class "hero-morph-canvas"
+                            , Attr.style "opacity" (String.fromFloat canvasOpacity)
+                            , Attr.attribute "aria-hidden" "true"
+                            , Attr.attribute "focusable" "false"
+                            ]
+                            [ WebGL.entityWith
+                                [ DepthTest.less { write = False, near = 0, far = 1 }, Settings.cullFace Settings.front ]
+                                vertexShader
+                                fragmentShader
+                                mesh
+                                { sceneUniforms | uOutline = 1.1 }
+                            , WebGL.entity vertexShader fragmentShader mesh sceneUniforms
+                            ]
 
                     Nothing ->
-                        []
+                        text ""
 
             else
-                []
+                text ""
     in
     span
         [ Attr.class ("hero-morph hero-morph-" ++ name)
@@ -764,14 +773,5 @@ view theme tech model =
             , Attr.style "opacity" (String.fromFloat wordOpacity)
             ]
             [ text (techLabel tech) ]
-        , WebGL.toHtmlWith
-            [ WebGL.alpha True, WebGL.antialias, WebGL.depth 1 ]
-            [ Attr.width 170
-            , Attr.height 102
-            , Attr.class "hero-morph-canvas"
-            , Attr.style "opacity" (String.fromFloat canvasOpacity)
-            , Attr.attribute "aria-hidden" "true"
-            , Attr.attribute "focusable" "false"
-            ]
-            entities
+        , canvasNode
         ]
