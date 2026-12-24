@@ -260,20 +260,30 @@ class GrainientBgElement extends HTMLElement {
     });
     if (!gl) return;
 
-    const field = linkProgram(gl, FIELD, FIELD_UNIFORMS);
-    const comp = linkProgram(gl, COMPOSITE, COMP_UNIFORMS);
-    if (!field || !comp) return;
+    let field: LinkedProgram<(typeof FIELD_UNIFORMS)[number]> | null = null;
+    let comp: LinkedProgram<(typeof COMP_UNIFORMS)[number]> | null = null;
+    let vao: WebGLVertexArrayObject | null = null;
+    let target: WebGLTexture | null = null;
+    let buf: WebGLFramebuffer | null = null;
+    let contextLost = false;
 
-    const vao = gl.createVertexArray();
-    const target = gl.createTexture();
-    const buf = gl.createFramebuffer();
-    if (!vao || !target || !buf) return;
+    const initResources = (): boolean => {
+      field = linkProgram(gl, FIELD, FIELD_UNIFORMS);
+      comp = linkProgram(gl, COMPOSITE, COMP_UNIFORMS);
+      vao = gl.createVertexArray();
+      target = gl.createTexture();
+      buf = gl.createFramebuffer();
+      if (!field || !comp || !vao || !target || !buf) return false;
 
-    gl.bindTexture(gl.TEXTURE_2D, target);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindTexture(gl.TEXTURE_2D, target);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return true;
+    };
+
+    if (!initResources()) return;
 
     const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     let reduce = reduceQuery.matches;
@@ -336,6 +346,7 @@ class GrainientBgElement extends HTMLElement {
     };
 
     const draw = (): void => {
+      if (contextLost || gl.isContextLost() || !field || !comp || !vao || !target || !buf) return;
       if (fSize.w < 1 || fSize.h < 1) return;
       const aspect = view.w / view.h;
       gl.bindVertexArray(vao);
@@ -489,7 +500,7 @@ class GrainientBgElement extends HTMLElement {
       const fieldDiv = isMobile ? 4 : 3;
       const fw = Math.max(1, Math.round(canvas.width / fieldDiv));
       const fh = Math.max(1, Math.round(canvas.height / fieldDiv));
-      if (fw !== fSize.w || fh !== fSize.h) {
+      if (!contextLost && !gl.isContextLost() && target && buf && (fw !== fSize.w || fh !== fSize.h)) {
         fSize.w = fw;
         fSize.h = fh;
         gl.bindTexture(gl.TEXTURE_2D, target);
@@ -562,6 +573,24 @@ class GrainientBgElement extends HTMLElement {
     });
     io.observe(this);
 
+    const onContextLost = (e: Event): void => {
+      e.preventDefault();
+      contextLost = true;
+      cancelAnimationFrame(raf);
+      raf = 0;
+      last = 0;
+    };
+
+    const onContextRestored = (): void => {
+      contextLost = false;
+      fSize.w = 0;
+      fSize.h = 0;
+      if (!initResources()) return;
+      resize();
+    };
+
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerdown', onDown, { passive: false });
     document.documentElement.addEventListener('pointerleave', onLeave);
@@ -585,16 +614,21 @@ class GrainientBgElement extends HTMLElement {
       cancelAnimationFrame(raf);
       ro.disconnect();
       io.disconnect();
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerdown', onDown);
       document.documentElement.removeEventListener('pointerleave', onLeave);
       document.removeEventListener('visibilitychange', onVis);
       reduceQuery.removeEventListener('change', onRed);
-      gl.deleteTexture(target);
-      gl.deleteFramebuffer(buf);
-      gl.deleteVertexArray(vao);
-      gl.deleteProgram(field.program);
-      gl.deleteProgram(comp.program);
+      if (!gl.isContextLost()) {
+        if (target) gl.deleteTexture(target);
+        if (buf) gl.deleteFramebuffer(buf);
+        if (vao) gl.deleteVertexArray(vao);
+        if (field) gl.deleteProgram(field.program);
+        if (comp) gl.deleteProgram(comp.program);
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      }
       canvas.remove();
       this.syncHandler = null;
       this.cleanupHandler = null;
