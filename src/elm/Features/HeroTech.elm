@@ -583,7 +583,7 @@ uniforms theme tech model =
     }
 
 
-vertexShader : Shader Vertex Uniforms { vColor : Vec3, vNormal : Vec3, vView : Vec3, vPosition : Vec3, vSeed : Float }
+vertexShader : Shader Vertex Uniforms { vColor : Vec3, vNormal : Vec3, vPosition : Vec3, vSeed : Float }
 vertexShader =
     [glsl|
         attribute vec3 source;
@@ -604,7 +604,6 @@ vertexShader =
 
         varying vec3 vColor;
         varying vec3 vNormal;
-        varying vec3 vView;
         varying vec3 vPosition;
         varying float vSeed;
 
@@ -612,63 +611,111 @@ vertexShader =
             vec3 normal = normalize(mix(sourceNormal, targetNormal, uProgress));
             vec3 position = mix(source, target, uProgress);
             float boil = floor(uTime * 6.0);
-            float rough = sin(position.x * 0.18 + position.y * 0.16 + seed * 4.0 + boil * 0.9) * 0.60
-                + sin(position.z * 0.13 - boil * 0.7) * 0.40;
-            position += normal * uOutline * (1.10 + rough * 0.22);
+            float rough = sin(position.x * 0.21 + position.y * 0.19 + seed * 6.283 + boil * 1.13) * 0.55
+                + sin(position.z * 0.17 - position.x * 0.11 - boil * 0.87) * 0.45;
+            position += normal * uOutline * (1.28 + rough * 0.34);
             vec4 world = uModel * vec4(position * uScale, 1.0);
             vec4 view = uView * world;
             gl_Position = uProjection * view;
             vColor = mix(uSourceColor, color, smoothstep(0.12, 0.72, uProgress));
             vNormal = normalize(mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz) * normal);
-            vView = normalize(-view.xyz);
             vPosition = position;
             vSeed = seed;
         }
     |]
 
 
-fragmentShader : Shader {} Uniforms { vColor : Vec3, vNormal : Vec3, vView : Vec3, vPosition : Vec3, vSeed : Float }
+fragmentShader : Shader {} Uniforms { vColor : Vec3, vNormal : Vec3, vPosition : Vec3, vSeed : Float }
 fragmentShader =
     [glsl|
         precision highp float;
 
+        uniform float uTime;
         uniform float uOutline;
 
         varying vec3 vColor;
         varying vec3 vNormal;
-        varying vec3 vView;
         varying vec3 vPosition;
         varying float vSeed;
 
+        float hash21(vec2 p) {
+            vec3 q = fract(vec3(p.xyx) * 0.1031);
+            q += dot(q, q.yzx + 33.33);
+            return fract((q.x + q.y) * q.z);
+        }
+
+        float vnoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+                mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+                u.y
+            );
+        }
+
         void main() {
-            vec3 normal = normalize(vNormal);
-            vec3 viewDirection = normalize(vView);
-            float facing = abs(dot(normal, viewDirection));
-            float rim = pow(1.0 - clamp(facing, 0.0, 1.0), 2.0);
-            float strokeA = sin((gl_FragCoord.x * 0.55 + gl_FragCoord.y) * 0.32 + vPosition.z * 0.08);
-            float strokeB = sin((gl_FragCoord.x * 0.20 - gl_FragCoord.y) * 0.21 + vPosition.x * 0.11);
-            float bristles = 0.5 + 0.5 * strokeA;
-            float crossStroke = 0.5 + 0.5 * strokeB;
+            float boil = floor(uTime * 6.0);
+            vec2 boilShift = vec2(boil * 17.3, boil * 31.7);
+            vec2 frag = gl_FragCoord.xy;
+            vec2 obj = vPosition.xy * 0.22 + vec2(vPosition.z * 0.09, -vPosition.z * 0.07);
+
+            // Rough paper tooth (fine granular noise)
+            float toothFine = vnoise(frag * 0.92 + boilShift * 0.17);
+            float toothCoarse = vnoise(frag * 0.42 + obj * 0.35);
+            float paperTooth = toothFine * 0.62 + toothCoarse * 0.38;
+
+            // Organic hand-drawn wax crayon strokes (stretched, wobbly noise)
+            float wobble = (vnoise(frag * 0.07 + obj * 0.25) - 0.5) * 3.2;
+            vec2 p1 = vec2(
+                frag.x * 0.82 + frag.y * 0.57 + wobble,
+                -frag.x * 0.57 + frag.y * 0.82
+            ) + obj * 1.4;
+            float strokePrimary = vnoise(vec2(p1.x * 0.14, p1.y * 0.62) + boilShift * 0.09);
+
+            vec2 p2 = vec2(
+                frag.x * 0.90 - frag.y * 0.44 - wobble * 0.7,
+                frag.x * 0.44 + frag.y * 0.90
+            ) + obj * 1.1;
+            float strokeCross = vnoise(vec2(p2.x * 0.16, p2.y * 0.54) - boilShift * 0.07);
 
             if (uOutline > 0.5) {
-                float inkStroke = 0.5 + 0.5 * sin(gl_FragCoord.y * 0.41 + vPosition.x * 0.17);
-                vec3 ink = mix(vec3(0.045, 0.040, 0.035), vColor * 0.20, 0.18);
-                ink *= 0.82 + 0.18 * inkStroke;
+                float edgeGrain = paperTooth * 0.65 + strokePrimary * 0.35;
+                if (edgeGrain < 0.16) {
+                    discard;
+                }
+                vec3 ink = mix(vec3(0.11, 0.095, 0.09), vColor * 0.28, 0.32);
+                ink *= 0.82 + 0.30 * edgeGrain;
                 gl_FragColor = vec4(ink, 1.0);
             } else {
-                float lightWrap = clamp((dot(normal, normalize(vec3(-0.45, 0.65, 0.8))) + 0.4) / 1.4, 0.0, 1.0);
-                float hatchWave = sin((vPosition.x + vPosition.y) * 1.4 + strokeA * 0.8);
-                float crossWave = sin((vPosition.x - vPosition.y) * 1.1 + strokeB * 0.6);
-                float hatching = smoothstep(0.65, 0.95, hatchWave) * (1.0 - lightWrap) * 0.12
-                    + smoothstep(0.75, 0.98, crossWave) * pow(1.0 - lightWrap, 2.0) * 0.08;
-                vec3 crayon = vColor * (0.82 + 0.18 * lightWrap);
-                crayon *= 0.88 + 0.12 * bristles;
-                crayon *= 0.96 + 0.04 * crossStroke;
-                crayon *= 1.0 - hatching;
-                crayon = mix(crayon, min(vColor * 1.10 + vec3(0.02), vec3(1.0)), bristles * 0.08);
-                vec3 ink = vColor * 0.14 + vec3(0.025, 0.022, 0.020);
-                crayon = mix(crayon, ink, rim * 0.32);
-                gl_FragColor = vec4(crayon, 1.0);
+                vec3 normal = normalize(vNormal);
+                // Soft, front-centered light: no harsh side glare or dark 300-degree shadow
+                float ndl = clamp(dot(normal, normalize(vec3(0.06, 0.24, 0.97))) * 0.5 + 0.5, 0.0, 1.0);
+                // Gentle 2-band crayon pressure shading
+                float bandA = smoothstep(0.32, 0.54, ndl);
+                float bandB = smoothstep(0.66, 0.86, ndl);
+                float pressure = 0.85 + 0.11 * bandA + 0.05 * bandB;
+
+                // Wax density: pigment catches raised paper bumps and skips tiny valleys
+                float wax = smoothstep(0.16, 0.84, strokePrimary * 0.56 + paperTooth * 0.44);
+                float luma = dot(vColor, vec3(0.299, 0.587, 0.114));
+                vec3 richPigment = mix(vec3(luma), vColor, 1.12);
+                vec3 chalkyTooth = mix(vColor, vec3(0.98, 0.96, 0.91), 0.16);
+
+                // Base waxy fill with visible crayon grain
+                vec3 crayon = mix(chalkyTooth, richPigment, 0.48 + 0.52 * wax);
+                crayon *= pressure;
+
+                // Subtle colored cross-hatch strokes in softer lower-pressure areas
+                float shadowMask = 1.0 - smoothstep(0.38, 0.70, ndl);
+                float hatchStroke = smoothstep(0.56, 0.82, strokeCross) * smoothstep(0.35, 0.75, paperTooth);
+                vec3 deeperCrayon = richPigment * 0.76;
+                crayon = mix(crayon, deeperCrayon, shadowMask * hatchStroke * 0.28);
+
+                // Fine dry-wax stipple variation
+                crayon *= 0.93 + 0.11 * toothFine;
+                gl_FragColor = vec4(clamp(crayon, 0.0, 1.0), 1.0);
             }
         }
     |]
@@ -739,13 +786,13 @@ view theme tech model =
                             , Attr.attribute "aria-hidden" "true"
                             , Attr.attribute "focusable" "false"
                             ]
-                            [ WebGL.entityWith
+                            [ WebGL.entity vertexShader fragmentShader mesh sceneUniforms
+                            , WebGL.entityWith
                                 [ DepthTest.less { write = False, near = 0, far = 1 }, Settings.cullFace Settings.front ]
                                 vertexShader
                                 fragmentShader
                                 mesh
-                                { sceneUniforms | uOutline = 1.1 }
-                            , WebGL.entity vertexShader fragmentShader mesh sceneUniforms
+                                { sceneUniforms | uOutline = 1.35 }
                             ]
 
                     Nothing ->
