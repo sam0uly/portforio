@@ -54,7 +54,7 @@ func main() {
 		_, _ = w.Write([]byte("ok\n"))
 	})
 	mux.Handle("/api/github-stats", ghService)
-	mux.Handle("/", staticHandler)
+	mux.Handle("/", NewGoModuleHandler(ghUsername, staticHandler))
 
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)

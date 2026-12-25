@@ -632,3 +632,68 @@ func TestGitHubStatsService(t *testing.T) {
 		}
 	})
 }
+
+func TestGoModuleHandler(t *testing.T) {
+	fallbackCalled := false
+	fallback := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fallbackCalled = true
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("fallback"))
+	})
+
+	h := NewGoModuleHandler("sam0uly", fallback)
+
+	t.Run("serves go-import and go-source for crayon", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "https://samouly.dev/crayon?go-get=1", nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		if ct := rec.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
+			t.Fatalf("Content-Type = %q, want text/html; charset=utf-8", ct)
+		}
+		body := rec.Body.String()
+		wantImport := `<meta name="go-import" content="samouly.dev/crayon git https://github.com/sam0uly/crayon">`
+		if !strings.Contains(body, wantImport) {
+			t.Fatalf("body missing go-import %q: %s", wantImport, body)
+		}
+		wantSource := `<meta name="go-source" content="samouly.dev/crayon https://github.com/sam0uly/crayon https://github.com/sam0uly/crayon/tree/main{/dir} https://github.com/sam0uly/crayon/blob/main{/dir}/{file}#L{line}">`
+		if !strings.Contains(body, wantSource) {
+			t.Fatalf("body missing go-source %q: %s", wantSource, body)
+		}
+	})
+
+	t.Run("preserves requested casing, custom branch, and subpackage paths", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "https://samouly.fun/bubbleMonitor/cmd/bub?go-get=1", nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		body := rec.Body.String()
+		wantImport := `<meta name="go-import" content="samouly.fun/bubbleMonitor git https://github.com/sam0uly/bubbleMonitor">`
+		if !strings.Contains(body, wantImport) {
+			t.Fatalf("body missing go-import %q: %s", wantImport, body)
+		}
+		if !strings.Contains(body, "/tree/master{/dir}") {
+			t.Fatalf("body missing master branch: %s", body)
+		}
+	})
+
+	t.Run("delegates unknown paths to fallback", func(t *testing.T) {
+		fallbackCalled = false
+		req := httptest.NewRequest(http.MethodGet, "https://samouly.dev/blog", nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if !fallbackCalled {
+			t.Fatal("expected fallback handler to be called for /blog")
+		}
+		if rec.Body.String() != "fallback" {
+			t.Fatalf("body = %q, want fallback", rec.Body.String())
+		}
+	})
+}
